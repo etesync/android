@@ -1,6 +1,9 @@
 # Changelog
 *NOTE:* may be removed in the future in favor of the fastlane changelog.
 
+## Version 2.7.1
+* Fix calendar sync crash on newer Android versions.
+
 ## Version 2.7.0
 * Updated translations.
 
