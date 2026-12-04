@@ -339,4 +339,7 @@
     <string name="event_info_organizer">அமைப்பாளர்:</string>
     <string name="notification_channel_name">EteSync</string>
     <string name="notification_channel_description">EteSync அறிவிப்புகள்</string>
+    <string name="sync_items_skipped">\"%s\" இல் உள்ள சில உருப்படிகளை ஒத்திசைக்க முடியவில்லை</string>
+    <string name="sync_items_skipped_message">%d உருப்படி(கள்) தவறானவை அல்லது இந்தச் சாதனத்தில் சேமிக்க முடியாததால் தவிர்க்கப்பட்டன.</string>
+    <string name="import_address_book_not_synced">முகவரிப் புத்தகம் இன்னும் இந்தச் சாதனத்துடன் ஒத்திசைக்கப்படவில்லை. ஒத்திசைவு தொடங்கப்பட்டுள்ளது, அது முடிந்ததும் மீண்டும் முயற்சிக்கவும்.</string>
 </resources>
