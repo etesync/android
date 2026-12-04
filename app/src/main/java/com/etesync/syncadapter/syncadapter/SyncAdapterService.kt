@@ -259,7 +259,17 @@ abstract class SyncAdapterService : Service() {
                     var stoken = etebaseLocalCache.loadStoken()
                     var done = false
                     while (!done) {
-                        val colList = colMgr.list(COLLECTION_TYPES, FetchOptions().stoken(stoken))
+                        val colList = try {
+                            colMgr.list(COLLECTION_TYPES, FetchOptions().stoken(stoken))
+                        } catch (e: Exception) {
+                            if (stoken == null || !EtebaseLocalCache.isBadStokenError(e)) {
+                                throw e
+                            }
+                            Logger.log.log(Level.WARNING, "Server rejected the collection list stoken, fetching from scratch", e)
+                            etebaseLocalCache.clearStoken()
+                            stoken = null
+                            continue
+                        }
                         for (col in colList.data) {
                             etebaseLocalCache.collectionSet(colMgr, col)
                         }

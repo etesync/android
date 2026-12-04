@@ -4,6 +4,7 @@ import android.content.Context
 import com.etebase.client.*
 import com.etebase.client.Collection
 import com.etebase.client.exceptions.EtebaseException
+import com.etebase.client.exceptions.HttpException
 import com.etebase.client.exceptions.UrlParseException
 import okhttp3.OkHttpClient
 import java.io.File
@@ -38,6 +39,16 @@ class EtebaseLocalCache private constructor(context: Context, username: String) 
 
     fun collectionLoadStoken(colUid: String): String? {
         return fsCache.collectionLoadStoken(colUid)
+    }
+
+    /** Forget the collection list stoken, so the next fetch starts from scratch */
+    fun clearStoken() {
+        File(filesDir, "stoken").delete()
+    }
+
+    /** Forget the stoken of a collection, so the next fetch of its items starts from scratch */
+    fun collectionClearStoken(colUid: String) {
+        File(File(colsDir, colUid), "stoken").delete()
     }
 
     fun collectionList(colMgr: CollectionManager, withDeleted: Boolean = false): List<CachedCollection> {
@@ -114,6 +125,11 @@ class EtebaseLocalCache private constructor(context: Context, username: String) 
             val localCache = getInstance(context, username)
             localCache.clearUserCache()
             localCacheCache.remove(username)
+        }
+
+        /** Whether [e] is the server rejecting a sync token (e.g. a stale one), in which case we should fetch from scratch */
+        fun isBadStokenError(e: Throwable): Boolean {
+            return (e is HttpException) && (e.message?.contains("'bad_stoken'") == true)
         }
 
         // FIXME: If we ever cache this we need to cache bust on changePassword

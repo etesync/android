@@ -242,7 +242,19 @@ constructor(protected val context: Context, protected val account: Account, prot
                         throw InterruptedException()
                     syncPhase = R.string.sync_phase_fetch_entries
                     Logger.log.info("Sync phase: " + context.getString(syncPhase))
-                    itemList = fetchItems(stoken)
+                    itemList = try {
+                        fetchItems(stoken)
+                    } catch (e: Exception) {
+                        if (stoken == null || !EtebaseLocalCache.isBadStokenError(e)) {
+                            throw e
+                        }
+                        Logger.log.log(Level.WARNING, "Server rejected the collection stoken, fetching from scratch", e)
+                        synchronized(etebaseLocalCache) {
+                            etebaseLocalCache.collectionClearStoken(cachedCollection.col.uid)
+                        }
+                        stoken = null
+                        fetchItems(stoken)
+                    }
                     if (itemList == null) {
                         break
                     }
