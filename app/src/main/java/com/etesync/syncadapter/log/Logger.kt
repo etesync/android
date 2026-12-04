@@ -89,7 +89,8 @@ object Logger : SharedPreferences.OnSharedPreferenceChangeListener {
                 rootLogger.addHandler(fileHandler)
 
                 val prefIntent = Intent(context, AppSettingsActivity::class.java)
-                prefIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // reuse an already open settings screen instead of opening another one on every click
+                prefIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
                 builder .setContentText(logDir.path)
                         .setCategory(NotificationCompat.CATEGORY_STATUS)
