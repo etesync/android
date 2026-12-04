@@ -356,4 +356,5 @@
     <string name="create">Maak</string>
     <string name="sync_items_skipped">Sommige items in \"%s\" konden niet worden gesynchroniseerd</string>
     <string name="sync_items_skipped_message">%d item(s) zijn overgeslagen omdat ze ongeldig zijn of niet op dit apparaat konden worden opgeslagen.</string>
+    <string name="import_address_book_not_synced">Het adresboek is nog niet met dit apparaat gesynchroniseerd. Er is een synchronisatie gestart, probeer het opnieuw zodra deze klaar is.</string>
 </resources>

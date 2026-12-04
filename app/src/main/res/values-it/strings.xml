@@ -148,4 +148,5 @@
     <string name="navigation_drawer_guide">Manuale per utenti</string>
     <string name="sync_items_skipped">Impossibile sincronizzare alcuni elementi di \"%s\"</string>
     <string name="sync_items_skipped_message">%d elemento/i sono stati saltati perché non validi o non è stato possibile salvarli su questo dispositivo.</string>
+    <string name="import_address_book_not_synced">La rubrica non è ancora stata sincronizzata su questo dispositivo. È stata avviata una sincronizzazione, riprova al termine.</string>
 </resources>

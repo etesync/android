@@ -414,6 +414,7 @@
     <string name="sync_journal_readonly_message">The journal is read only so all of your changes (%d) have been reverted.</string>
     <string name="sync_items_skipped">Some items in \"%s\" could not be synced</string>
     <string name="sync_items_skipped_message">%d item(s) were skipped because they are invalid or could not be saved on this device.</string>
+    <string name="import_address_book_not_synced">The address book hasn\'t been synced to this device yet. A sync has been started, please try again once it\'s done.</string>
 
 
     <!-- Calendar invites -->

@@ -108,4 +108,5 @@
     <string name="sync_error_local_storage">Databasefejl under %s</string>
     <string name="sync_items_skipped">Nogle elementer i \"%s\" kunne ikke synkroniseres</string>
     <string name="sync_items_skipped_message">%d element(er) blev sprunget over, fordi de er ugyldige eller ikke kunne gemmes på denne enhed.</string>
+    <string name="import_address_book_not_synced">Adressebogen er endnu ikke synkroniseret til denne enhed. En synkronisering er startet, prøv igen, når den er færdig.</string>
 </resources>

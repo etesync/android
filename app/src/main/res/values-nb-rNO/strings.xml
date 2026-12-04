@@ -385,4 +385,5 @@
     <string name="migrate_v2_wizard_welcome_title">EteSync 2.0-migrasjon</string>
     <string name="sync_items_skipped">Noen elementer i \"%s\" kunne ikke synkroniseres</string>
     <string name="sync_items_skipped_message">%d element(er) ble hoppet over fordi de er ugyldige eller ikke kunne lagres på denne enheten.</string>
+    <string name="import_address_book_not_synced">Adresseboken er ikke synkronisert til denne enheten ennå. En synkronisering er startet, prøv igjen når den er ferdig.</string>
 </resources>

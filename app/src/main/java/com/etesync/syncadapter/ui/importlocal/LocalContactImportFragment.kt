@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.bitfire.vcard4android.ContactsStorageException
 import com.etesync.syncadapter.R
+import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.resource.LocalAddressBook
@@ -139,7 +140,11 @@ class LocalContactImportFragment : Fragment() {
                 val addressBook = LocalAddressBook.findByUid(requireContext(),
                         requireContext().contentResolver.acquireContentProviderClient(ContactsContract.RawContacts.CONTENT_URI)!!,
                         account, uid)
-                        ?: throw Exception("Could not find address book")
+                        ?: run {
+                            // The address book is only created on the device once contacts are synced
+                            requestSync(requireContext().applicationContext, account)
+                            throw Exception(getString(R.string.import_address_book_not_synced))
+                        }
                 val localContacts = localAddressBook.findAllContacts()
                 val localGroups = localAddressBook.findAllGroups()
                 val oldIdToNewId = HashMap<Long, Long>()

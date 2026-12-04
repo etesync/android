@@ -121,4 +121,5 @@
     <string name="sync_error_local_storage">Грешка базе података током %s</string>
     <string name="sync_items_skipped">Неке ставке у \"%s\" није могуће синхронизовати</string>
     <string name="sync_items_skipped_message">%d ставки је прескочено јер су неважеће или их није могуће сачувати на овом уређају.</string>
+    <string name="import_address_book_not_synced">Адресар још није синхронизован са овим уређајем. Синхронизација је покренута, покушајте поново када се заврши.</string>
 </resources>

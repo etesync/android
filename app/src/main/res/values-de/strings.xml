@@ -366,4 +366,5 @@
     <string name="notification_channel_debugging">Fehlerbehebung</string>
     <string name="sync_items_skipped">Einige Einträge in \"%s\" konnten nicht synchronisiert werden</string>
     <string name="sync_items_skipped_message">%d Eintrag/Einträge wurden übersprungen, da sie ungültig sind oder auf diesem Gerät nicht gespeichert werden konnten.</string>
+    <string name="import_address_book_not_synced">Das Adressbuch wurde noch nicht mit diesem Gerät synchronisiert. Eine Synchronisation wurde gestartet, bitte versuche es erneut, sobald sie abgeschlossen ist.</string>
 </resources>

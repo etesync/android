@@ -18,6 +18,7 @@ import at.bitfire.vcard4android.ContactsStorageException
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.Constants.*
 import com.etesync.syncadapter.R
+import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.resource.*
@@ -324,7 +325,9 @@ class ImportFragment : DialogFragment() {
 
                     val localAddressBook = LocalAddressBook.findByUid(context, provider, account, uid)
                     if (localAddressBook == null) {
-                        result.e = FileNotFoundException("Failed to load local address book.")
+                        // The address book is only created on the device once contacts are synced
+                        requestSync(context.applicationContext, account)
+                        result.e = FileNotFoundException(context.getString(R.string.import_address_book_not_synced))
                         return result
                     }
 

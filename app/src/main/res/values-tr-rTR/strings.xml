@@ -365,4 +365,5 @@
     <string name="migrate_v2_wizard_migrate_progress_done_malformed">%d hatalı biçimlendirilmiş girdi yok sayıldı (yok sayılmaları muhtemelen güvenli).</string>
     <string name="sync_items_skipped">\"%s\" içindeki bazı öğeler eşitlenemedi</string>
     <string name="sync_items_skipped_message">%d öğe geçersiz olduğu veya bu cihaza kaydedilemediği için atlandı.</string>
+    <string name="import_address_book_not_synced">Adres defteri henüz bu cihaza eşitlenmedi. Eşitleme başlatıldı, tamamlandığında lütfen tekrar deneyin.</string>
 </resources>

@@ -183,4 +183,5 @@
     <string name="create">Créer</string>
     <string name="sync_items_skipped">Certains éléments de \"%s\" n\'ont pas pu être synchronisés</string>
     <string name="sync_items_skipped_message">%d élément(s) ont été ignorés car ils sont invalides ou n\'ont pas pu être enregistrés sur cet appareil.</string>
+    <string name="import_address_book_not_synced">Le carnet d\'adresses n\'a pas encore été synchronisé sur cet appareil. Une synchronisation a été lancée, veuillez réessayer une fois qu\'elle sera terminée.</string>
 </resources>

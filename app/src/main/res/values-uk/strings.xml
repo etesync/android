@@ -19,4 +19,5 @@
     </string-array>
     <string name="sync_items_skipped">Не вдалося синхронізувати деякі елементи в \"%s\"</string>
     <string name="sync_items_skipped_message">Пропущено елементів: %d, оскільки вони некоректні або їх не вдалося зберегти на цьому пристрої.</string>
+    <string name="import_address_book_not_synced">Адресну книгу ще не синхронізовано з цим пристроєм. Синхронізацію запущено, спробуйте ще раз після її завершення.</string>
 </resources>

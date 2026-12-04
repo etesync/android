@@ -20,4 +20,5 @@
     <string name="app_name">EteSync</string>
     <string name="sync_items_skipped">Niektoré položky v \"%s\" sa nepodarilo synchronizovať</string>
     <string name="sync_items_skipped_message">%d položiek bolo preskočených, pretože sú neplatné alebo ich nebolo možné uložiť do tohto zariadenia.</string>
+    <string name="import_address_book_not_synced">Adresár ešte nebol do tohto zariadenia synchronizovaný. Synchronizácia bola spustená, skúste to znova, keď sa dokončí.</string>
 </resources>

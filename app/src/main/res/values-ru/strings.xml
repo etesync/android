@@ -93,4 +93,5 @@
     <string name="accounts_showcase_add">Для использования EteSync необходимо добавить аккаунт. Нажмите здесь, чтобы добавить один...</string>
     <string name="sync_items_skipped">Не удалось синхронизировать некоторые элементы в \"%s\"</string>
     <string name="sync_items_skipped_message">Пропущено элементов: %d, так как они некорректны или не могут быть сохранены на этом устройстве.</string>
+    <string name="import_address_book_not_synced">Адресная книга ещё не синхронизирована с этим устройством. Синхронизация запущена, повторите попытку после её завершения.</string>
 </resources>

@@ -307,4 +307,5 @@
     <string name="sync_calendar_attendees_email_content">הוזמנת לאירוע הבא:\n\n‪%s‬\nמתי: ‪%s‬\nאיפה: ‪‬%s‬\nמשתתפים: ‪‬%s‬‪\n\n--\nנשלח על-ידי EteSync - סינכרון נתונים מאובטח ופרטי מקצה לקצה.\nhttps://www.EteSync.com</string>
     <string name="sync_items_skipped">לא ניתן היה לסנכרן חלק מהפריטים ב־‪\"%s\"‬</string>
     <string name="sync_items_skipped_message">‪%d‬ פריטים דולגו מכיוון שהם אינם תקינים או שלא ניתן היה לשמור אותם במכשיר זה.</string>
+    <string name="import_address_book_not_synced">פנקס הכתובות עדיין לא סונכרן למכשיר זה. הסנכרון החל, נא לנסות שוב כשיסתיים.</string>
 </resources>

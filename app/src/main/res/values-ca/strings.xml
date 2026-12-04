@@ -4,4 +4,5 @@
   <string name="help">Ajuda</string>
     <string name="sync_items_skipped">Alguns elements de \"%s\" no s\'han pogut sincronitzar</string>
     <string name="sync_items_skipped_message">S\'han omès %d element(s) perquè no són vàlids o no s\'han pogut desar en aquest dispositiu.</string>
+    <string name="import_address_book_not_synced">La llibreta d\'adreces encara no s\'ha sincronitzat amb aquest dispositiu. S\'ha iniciat una sincronització; torneu-ho a provar quan acabi.</string>
 </resources>

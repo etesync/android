@@ -121,4 +121,5 @@
     <string name="sync_error_local_storage">Error de base de datos al %s</string>
     <string name="sync_items_skipped">Algunos elementos de \"%s\" no se pudieron sincronizar</string>
     <string name="sync_items_skipped_message">Se omitieron %d elemento(s) porque no son válidos o no se pudieron guardar en este dispositivo.</string>
+    <string name="import_address_book_not_synced">La libreta de direcciones aún no se ha sincronizado con este dispositivo. Se ha iniciado una sincronización; inténtalo de nuevo cuando termine.</string>
 </resources>

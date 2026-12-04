@@ -374,4 +374,5 @@
     <string name="create">Utwórz</string>
     <string name="sync_items_skipped">Nie udało się zsynchronizować niektórych elementów w \"%s\"</string>
     <string name="sync_items_skipped_message">Pominięto %d element(ów), ponieważ są nieprawidłowe lub nie można ich zapisać na tym urządzeniu.</string>
+    <string name="import_address_book_not_synced">Książka adresowa nie została jeszcze zsynchronizowana z tym urządzeniem. Rozpoczęto synchronizację, spróbuj ponownie po jej zakończeniu.</string>
 </resources>
