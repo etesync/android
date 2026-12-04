@@ -885,9 +885,9 @@ constructor(protected val context: Context, protected val account: Account, prot
     }
 
     private fun notifyDiscardedChange() {
-        val notification = SyncNotification(context, "discarded_${info.uid}", notificationId())
+        val notification = SyncNotification(context, "discarded_${collectionUid}", notificationId())
         val intent = Intent(context, AccountsActivity::class.java)
-        notification.notify(context.getString(R.string.sync_journal_readonly, info.displayName), context.getString(R.string.sync_journal_readonly_message, numDiscarded), null, intent, R.drawable.ic_error_light)
+        notification.notify(context.getString(R.string.sync_journal_readonly, collectionDisplayName), context.getString(R.string.sync_journal_readonly_message, numDiscarded), null, intent, R.drawable.ic_error_light)
     }
 
     private val collectionUid: String
