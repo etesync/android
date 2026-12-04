@@ -222,9 +222,14 @@ class LocalAddressBook(
     }
 
 
-    fun update(cachedCollection: CachedCollection) {
+    /**
+     * Updates the address book from [cachedCollection].
+     * @return whether the address book account had to be renamed
+     */
+    fun update(cachedCollection: CachedCollection): Boolean {
         val col = cachedCollection.col
         val newAccountName = accountName(mainAccount, cachedCollection)
+        var renamed = false
 
         @TargetApi(Build.VERSION_CODES.LOLLIPOP)
         if (account.name != newAccountName && Build.VERSION.SDK_INT >= 21) {
@@ -243,6 +248,7 @@ class LocalAddressBook(
                 }
             }, null)
             account = future.result
+            renamed = true
         }
 
         readOnly = col.accessLevel == CollectionAccessLevel.ReadOnly
@@ -250,6 +256,8 @@ class LocalAddressBook(
 
         // make sure it will still be synchronized when contacts are updated
         ContentResolver.setSyncAutomatically(account, ContactsContract.AUTHORITY, true)
+
+        return renamed
     }
 
     fun delete() {

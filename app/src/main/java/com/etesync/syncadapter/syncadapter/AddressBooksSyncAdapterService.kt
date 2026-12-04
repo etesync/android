@@ -96,7 +96,13 @@ class AddressBooksSyncAdapterService : SyncAdapterService() {
                 } else {
                     // remote CollectionInfo found for this local collection, update data
                     Logger.log.fine("Updating local addressBook $url")
-                    addressBook.update(collection)
+                    if (addressBook.update(collection)) {
+                        // Renaming the account may lose the contacts (they are only moved to the renamed account
+                        // asynchronously), so fetch everything again
+                        synchronized(etebaseLocalCache) {
+                            etebaseLocalCache.collectionClearStoken(collection.col.uid)
+                        }
+                    }
                     // we already have a local addressBook for this remote collection, don't take into consideration anymore
                     remote.remove(url)
                 }
@@ -107,6 +113,11 @@ class AddressBooksSyncAdapterService : SyncAdapterService() {
                 val cachedCollection = remote[url]!!
                 Logger.log.info("Adding local calendar list $cachedCollection")
                 LocalAddressBook.create(context, provider, account, cachedCollection)
+                // The local collection is new (or was recreated, e.g. after Android removed it), so make sure we
+                // fetch all of its items, rather than only the changes since the last time we synced it
+                synchronized(etebaseLocalCache) {
+                    etebaseLocalCache.collectionClearStoken(cachedCollection.col.uid)
+                }
             }
         }
 

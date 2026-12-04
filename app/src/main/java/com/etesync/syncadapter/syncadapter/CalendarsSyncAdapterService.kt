@@ -95,6 +95,11 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
                 val cachedCollection = remote[url]!!
                 Logger.log.info("Adding local calendar list $cachedCollection")
                 LocalCalendar.create(account, provider, cachedCollection)
+                // The local collection is new (or was recreated, e.g. after Android removed it), so make sure we
+                // fetch all of its items, rather than only the changes since the last time we synced it
+                synchronized(etebaseLocalCache) {
+                    etebaseLocalCache.collectionClearStoken(cachedCollection.col.uid)
+                }
             }
         }
 
