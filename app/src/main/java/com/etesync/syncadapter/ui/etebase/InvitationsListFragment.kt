@@ -89,14 +89,19 @@ class InvitationsListFragment : ListFragment(), AdapterView.OnItemClickListener 
                 .setIcon(R.drawable.ic_email_black)
                 .setView(view)
                 .setNegativeButton(R.string.invitations_reject) { dialogInterface, i ->
-                    invitationsModel.reject(model.value!!, invitation)
+                    invitationsModel.reject(model.value!!, invitation) { e ->
+                        activity?.let { reportErrorHelper(it, e) }
+                    }
                 }
                 .setPositiveButton(R.string.invitations_accept) { dialogInterface, i ->
-                    invitationsModel.accept(model.value!!, invitation)
-                    val applicationContext = activity?.applicationContext
-                    if (applicationContext != null) {
-                        requestSync(applicationContext, model.value!!.account)
-                    }
+                    val accountHolder = model.value!!
+                    val applicationContext = requireContext().applicationContext
+                    invitationsModel.accept(accountHolder, invitation, onSuccess = {
+                        // Only sync once the invitation was accepted, otherwise the sync may not see the new collection
+                        requestSync(applicationContext, accountHolder.account)
+                    }, onError = { e ->
+                        activity?.let { reportErrorHelper(it, e) }
+                    })
                 }
                 .show()
         return
@@ -148,22 +153,33 @@ class InvitationsViewModel : ViewModel() {
         }
     }
 
-    fun accept(accountCollectionHolder: AccountHolder, invitation: SignedInvitation) {
+    fun accept(accountCollectionHolder: AccountHolder, invitation: SignedInvitation, onSuccess: () -> Unit, onError: (Throwable) -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val invitationManager = accountCollectionHolder.etebase.invitationManager
-                invitationManager.accept(invitation)
+            try {
+                withContext(Dispatchers.IO) {
+                    val invitationManager = accountCollectionHolder.etebase.invitationManager
+                    invitationManager.accept(invitation)
+                }
+            } catch (e: Exception) {
+                onError(e)
+                return@launch
             }
             val ret = invitations.value!!.filter { it != invitation }
             invitations.value = ret
+            onSuccess()
         }
     }
 
-    fun reject(accountCollectionHolder: AccountHolder, invitation: SignedInvitation) {
+    fun reject(accountCollectionHolder: AccountHolder, invitation: SignedInvitation, onError: (Throwable) -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val invitationManager = accountCollectionHolder.etebase.invitationManager
-                invitationManager.reject(invitation)
+            try {
+                withContext(Dispatchers.IO) {
+                    val invitationManager = accountCollectionHolder.etebase.invitationManager
+                    invitationManager.reject(invitation)
+                }
+            } catch (e: Exception) {
+                onError(e)
+                return@launch
             }
             val ret = invitations.value!!.filter { it != invitation }
             invitations.value = ret
