@@ -109,9 +109,15 @@ class CreateCollectionFragment : DialogFragment(), LoaderManager.LoaderCallbacks
                 if (uid == null) {
                     uid = JournalManager.Journal.genUid()
                     info.uid = uid
-                    val crypto = Crypto.CryptoManager(info.version, settings.password(), uid)
-                    val journal = JournalManager.Journal(crypto, info.toJson(), uid)
-                    journalManager.create(journal)
+                    try {
+                        val crypto = Crypto.CryptoManager(info.version, settings.password(), uid)
+                        val journal = JournalManager.Journal(crypto, info.toJson(), uid)
+                        journalManager.create(journal)
+                    } catch (e: Exception) {
+                        // The journal wasn't created, so a retry must create it rather than try to update it
+                        info.uid = null
+                        throw e
+                    }
 
                     val journalEntity = JournalEntity.fetchOrCreate(data, info)
                     data.upsert(journalEntity)
