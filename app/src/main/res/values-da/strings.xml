@@ -106,4 +106,6 @@
     <string name="sync_error">Fejl under %s</string>
     <string name="sync_error_http_dav">Serverfejl under %s</string>
     <string name="sync_error_local_storage">Databasefejl under %s</string>
+    <string name="sync_items_skipped">Nogle elementer i \"%s\" kunne ikke synkroniseres</string>
+    <string name="sync_items_skipped_message">%d element(er) blev sprunget over, fordi de er ugyldige eller ikke kunne gemmes på denne enhed.</string>
 </resources>

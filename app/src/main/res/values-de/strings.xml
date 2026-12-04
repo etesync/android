@@ -364,4 +364,6 @@
     <string name="sync_journal_readonly">Journal „%s“ ist nur lesbar</string>
     <string name="loading_error_content">Auffrischen</string>
     <string name="notification_channel_debugging">Fehlerbehebung</string>
+    <string name="sync_items_skipped">Einige Einträge in \"%s\" konnten nicht synchronisiert werden</string>
+    <string name="sync_items_skipped_message">%d Eintrag/Einträge wurden übersprungen, da sie ungültig sind oder auf diesem Gerät nicht gespeichert werden konnten.</string>
 </resources>

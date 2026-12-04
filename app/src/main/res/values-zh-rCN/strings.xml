@@ -118,4 +118,6 @@
     <string name="sync_error">%s时错误</string>
     <string name="sync_error_http_dav">%s时服务器错误</string>
     <string name="sync_error_local_storage">%s时数据库错误</string>
+    <string name="sync_items_skipped">\"%s\" 中的部分项目无法同步</string>
+    <string name="sync_items_skipped_message">已跳过 %d 个项目，因为它们无效或无法保存到此设备。</string>
 </resources>

@@ -119,4 +119,6 @@
     <string name="sync_error">%s 時にエラー</string>
     <string name="sync_error_http_dav">%s 時にサーバーエラー</string>
     <string name="sync_error_local_storage">%s 時にデータベースエラー</string>
+    <string name="sync_items_skipped">\"%s\" の一部の項目を同期できませんでした</string>
+    <string name="sync_items_skipped_message">%d 件の項目は無効であるか、この端末に保存できなかったため、スキップされました。</string>
 </resources>

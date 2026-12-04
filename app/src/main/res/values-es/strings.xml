@@ -119,4 +119,6 @@
     <string name="sync_error">Error al %s</string>
     <string name="sync_error_http_dav">Error de servidor al %s</string>
     <string name="sync_error_local_storage">Error de base de datos al %s</string>
+    <string name="sync_items_skipped">Algunos elementos de \"%s\" no se pudieron sincronizar</string>
+    <string name="sync_items_skipped_message">Se omitieron %d elemento(s) porque no son válidos o no se pudieron guardar en este dispositivo.</string>
 </resources>

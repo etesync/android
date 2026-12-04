@@ -17,4 +17,6 @@
         <item>Кожних 4 години</item>
         <item>Раз на добу</item>
     </string-array>
+    <string name="sync_items_skipped">Не вдалося синхронізувати деякі елементи в \"%s\"</string>
+    <string name="sync_items_skipped_message">Пропущено елементів: %d, оскільки вони некоректні або їх не вдалося зберегти на цьому пристрої.</string>
 </resources>

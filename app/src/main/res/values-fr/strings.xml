@@ -181,4 +181,6 @@
     <string name="retry">Réessayer</string>
     <string name="skip">Passer</string>
     <string name="create">Créer</string>
+    <string name="sync_items_skipped">Certains éléments de \"%s\" n\'ont pas pu être synchronisés</string>
+    <string name="sync_items_skipped_message">%d élément(s) ont été ignorés car ils sont invalides ou n\'ont pas pu être enregistrés sur cet appareil.</string>
 </resources>

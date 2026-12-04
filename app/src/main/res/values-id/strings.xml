@@ -339,4 +339,6 @@
     <string name="account_show_fingerprint">Tampilkan sidik jari</string>
     <string name="account_delete">Hapus akun</string>
     <string name="navigation_drawer_subtitle">Adaptor Sinkronisasi Aman</string>
+    <string name="sync_items_skipped">Beberapa item di \"%s\" tidak dapat disinkronkan</string>
+    <string name="sync_items_skipped_message">%d item dilewati karena tidak valid atau tidak dapat disimpan di perangkat ini.</string>
 </resources>

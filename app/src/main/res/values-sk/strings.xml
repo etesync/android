@@ -18,4 +18,6 @@
     <string name="address_books_authority_title">Zoznamy kontaktov</string>
     <string name="account_title_address_book">EteSync Kontakty</string>
     <string name="app_name">EteSync</string>
+    <string name="sync_items_skipped">Niektoré položky v \"%s\" sa nepodarilo synchronizovať</string>
+    <string name="sync_items_skipped_message">%d položiek bolo preskočených, pretože sú neplatné alebo ich nebolo možné uložiť do tohto zariadenia.</string>
 </resources>

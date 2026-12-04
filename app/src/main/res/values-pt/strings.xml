@@ -352,4 +352,6 @@
     <string name="sync_phase_apply_local_entries">a reaplicar entradas locais</string>
     <string name="sync_phase_push_entries">a enviar entradas</string>
     <string name="import_button_local">De uma conta</string>
+    <string name="sync_items_skipped">Alguns itens em \"%s\" não puderam ser sincronizados</string>
+    <string name="sync_items_skipped_message">%d item(ns) foram ignorados porque são inválidos ou não puderam ser guardados neste dispositivo.</string>
 </resources>

@@ -91,4 +91,6 @@
     <string name="account_wizard_collections_title">Добро пожаловать в EteSync!</string>
     <string name="accounts_missing_permissions">Отсутствующие разрешения: %s</string>
     <string name="accounts_showcase_add">Для использования EteSync необходимо добавить аккаунт. Нажмите здесь, чтобы добавить один...</string>
+    <string name="sync_items_skipped">Не удалось синхронизировать некоторые элементы в \"%s\"</string>
+    <string name="sync_items_skipped_message">Пропущено элементов: %d, так как они некорректны или не могут быть сохранены на этом устройстве.</string>
 </resources>

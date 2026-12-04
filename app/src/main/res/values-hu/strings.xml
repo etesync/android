@@ -119,4 +119,6 @@
     <string name="sync_error">Hiba az alábbi művelet közben: %s</string>
     <string name="sync_error_http_dav">Szerver oldali hiba az alábbi művelet közben: %s</string>
     <string name="sync_error_local_storage">Adatbázishiba az alábbi művelet közben: %s</string>
+    <string name="sync_items_skipped">A(z) \"%s\" néhány elemét nem sikerült szinkronizálni</string>
+    <string name="sync_items_skipped_message">%d elem kimaradt, mert érvénytelen, vagy nem sikerült menteni ezen az eszközön.</string>
 </resources>

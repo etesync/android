@@ -146,4 +146,6 @@
     <string name="logging_davdroid_file_logging">Registrazione file EteSync è ACCESA</string>
     <string name="navigation_drawer_subtitle">Addatatore sicuro per la sincronizzazione</string>
     <string name="navigation_drawer_guide">Manuale per utenti</string>
+    <string name="sync_items_skipped">Impossibile sincronizzare alcuni elementi di \"%s\"</string>
+    <string name="sync_items_skipped_message">%d elemento/i sono stati saltati perché non validi o non è stato possibile salvarli su questo dispositivo.</string>
 </resources>

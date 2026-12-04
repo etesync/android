@@ -363,4 +363,6 @@
     <string name="invitations_title">Convites</string>
     <string name="login_encryption_check_password">* Certifique-se que lembra da sua senha, pois não pode ser recuperada!</string>
     <string name="startup_development_version">Lançamento de prévia do EteSync</string>
+    <string name="sync_items_skipped">Alguns itens em \"%s\" não puderam ser sincronizados</string>
+    <string name="sync_items_skipped_message">%d item(ns) foram ignorados porque são inválidos ou não puderam ser salvos neste dispositivo.</string>
 </resources>

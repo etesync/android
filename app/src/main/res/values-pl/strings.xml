@@ -372,4 +372,6 @@
     <string name="retry">Ponów</string>
     <string name="skip">Pomiń</string>
     <string name="create">Utwórz</string>
+    <string name="sync_items_skipped">Nie udało się zsynchronizować niektórych elementów w \"%s\"</string>
+    <string name="sync_items_skipped_message">Pominięto %d element(ów), ponieważ są nieprawidłowe lub nie można ich zapisać na tym urządzeniu.</string>
 </resources>

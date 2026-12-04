@@ -363,4 +363,6 @@
     <string name="migrate_v2_wizard_welcome_body">Bu araç verilerinizi EteSync 2.0\'a taşımanıza yardımcı olacaktır. Taşıma herhangi bir veriyi silmez. Verilerinizi yalnızca yeni EteSync 2.0 sunucusuna kopyalar. Bu, taşıma esnasında veri kaybı riski olmadığı anlamına gelir.</string>
     <string name="migrate_v2_wizard_welcome_title">EteSync 2.0\'a Taşıma</string>
     <string name="migrate_v2_wizard_migrate_progress_done_malformed">%d hatalı biçimlendirilmiş girdi yok sayıldı (yok sayılmaları muhtemelen güvenli).</string>
+    <string name="sync_items_skipped">\"%s\" içindeki bazı öğeler eşitlenemedi</string>
+    <string name="sync_items_skipped_message">%d öğe geçersiz olduğu veya bu cihaza kaydedilemediği için atlandı.</string>
 </resources>

@@ -11,6 +11,7 @@ import android.accounts.Account
 import android.annotation.TargetApi
 import android.content.Context
 import android.content.Intent
+import android.content.OperationApplicationException
 import android.content.SyncResult
 import android.os.Bundle
 import at.bitfire.ical4android.CalendarStorageException
@@ -74,6 +75,7 @@ constructor(protected val context: Context, protected val account: Account, prot
     private var _journalEntity: JournalEntity? = null
 
     private var numDiscarded = 0
+    private var numSkipped = 0
 
     private lateinit var crypto: Crypto.CryptoManager
 
@@ -269,6 +271,9 @@ constructor(protected val context: Context, protected val account: Account, prot
 
             if (numDiscarded > 0) {
                 notifyDiscardedChange()
+            }
+            if (numSkipped > 0) {
+                notifySkippedItems()
             }
             notifyUserOnSync()
 
@@ -467,9 +472,39 @@ constructor(protected val context: Context, protected val account: Account, prot
             i++
             Logger.log.info("Processing (${i}/${size}) UID=${item.uid} Etag=${item.etag}")
 
-            processItem(item)
+            try {
+                processItem(item)
+            } catch (e: Exception) {
+                if (!isItemSpecificError(e)) {
+                    throw e
+                }
+                // Skip items we can't process so a single bad item doesn't block the sync of the whole collection
+                Logger.log.log(Level.WARNING, "Failed processing item UID=${item.uid}, skipping", e)
+                numSkipped++
+                continue
+            }
             persistItem(item)
         }
+    }
+
+    /**
+     * Whether [e] is caused by the content of a specific item (and not e.g. by the content provider being unavailable),
+     * in which case it's safe to skip the item and continue with the rest.
+     */
+    private fun isItemSpecificError(e: Throwable): Boolean {
+        if (e is InvalidCalendarException) {
+            return true
+        }
+        if (e is CalendarStorageException || e is ContactsStorageException) {
+            var cause = e.cause
+            while (cause != null) {
+                if (cause is OperationApplicationException) {
+                    return true
+                }
+                cause = cause.cause
+            }
+        }
+        return false
     }
 
     @Throws(Exceptions.HttpException::class, ContactsStorageException::class, CalendarStorageException::class, Exceptions.IntegrityException::class)
@@ -853,6 +888,18 @@ constructor(protected val context: Context, protected val account: Account, prot
         val notification = SyncNotification(context, "discarded_${info.uid}", notificationId())
         val intent = Intent(context, AccountsActivity::class.java)
         notification.notify(context.getString(R.string.sync_journal_readonly, info.displayName), context.getString(R.string.sync_journal_readonly_message, numDiscarded), null, intent, R.drawable.ic_error_light)
+    }
+
+    private val collectionUid: String
+        get() = if (isLegacy) info.uid!! else cachedCollection.col.uid
+
+    private val collectionDisplayName: String?
+        get() = if (isLegacy) info.displayName else cachedCollection.meta.name
+
+    private fun notifySkippedItems() {
+        val notification = SyncNotification(context, "skipped_${collectionUid}", notificationId())
+        val intent = Intent(context, AccountsActivity::class.java)
+        notification.notify(context.getString(R.string.sync_items_skipped, collectionDisplayName), context.getString(R.string.sync_items_skipped_message, numSkipped), null, intent, R.drawable.ic_error_light)
     }
 
     companion object {

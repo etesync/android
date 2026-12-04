@@ -119,4 +119,6 @@
     <string name="sync_error">Грешка током %s</string>
     <string name="sync_error_http_dav">Грешка сервера током %s</string>
     <string name="sync_error_local_storage">Грешка базе података током %s</string>
+    <string name="sync_items_skipped">Неке ставке у \"%s\" није могуће синхронизовати</string>
+    <string name="sync_items_skipped_message">%d ставки је прескочено јер су неважеће или их није могуће сачувати на овом уређају.</string>
 </resources>
