@@ -20,8 +20,8 @@ android {
         minSdkVersion 21
         targetSdkVersion 36
 
-        versionCode 20702
-        versionName "2.7.2"
+        versionCode 20800
+        versionName "2.8.0"
 
         buildConfigField "boolean", "customCerts", "true"
     }

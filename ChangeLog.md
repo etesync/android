@@ -1,6 +1,19 @@
 # Changelog
 *NOTE:* may be removed in the future in favor of the fastlane changelog.
 
+## Version 2.8.0
+* Don't let a single invalid or oversized item block syncing a whole collection.
+* Fix tasks and events with many (duplicate) properties failing to sync.
+* Recover automatically when the server rejects the sync token, instead of failing until the account is re-added.
+* Download everything again when Android recreates or renames a local address book, calendar or task list (e.g. after booting into safe mode).
+* Fix the login and signup buttons being hidden behind the navigation bar.
+* Fix accepting collection invitations sometimes not taking effect.
+* Contacts import: explain and start a sync when the address book isn't on the device yet.
+* Don't split the names of organization-only contacts into first/middle/last name.
+* Fix crashes in read-only collections, collection creation and the migration to EteSync 2.0.
+* Fix memory leaks in the sync adapters and the account wizard.
+* Updated translations, including Tamil.
+
 ## Version 2.7.2
 * Support 16 KB memory page sizes (required by Google Play).
 
