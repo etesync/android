@@ -1,6 +1,9 @@
 # Changelog
 *NOTE:* may be removed in the future in favor of the fastlane changelog.
 
+## Version 2.7.2
+* Support 16 KB memory page sizes (required by Google Play).
+
 ## Version 2.7.1
 * Fix calendar sync crash on newer Android versions.
 
