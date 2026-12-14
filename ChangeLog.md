@@ -1,6 +1,9 @@
 # Changelog
 *NOTE:* may be removed in the future in favor of the fastlane changelog.
 
+## Version 2.8.1
+* Show more informative error messages when server requests fail.
+
 ## Version 2.8.0
 * Don't let a single invalid or oversized item block syncing a whole collection.
 * Fix tasks and events with many (duplicate) properties failing to sync.
