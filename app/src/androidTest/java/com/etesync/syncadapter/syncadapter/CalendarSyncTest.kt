@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
+import android.provider.CalendarContract.ExtendedProperties
+import at.bitfire.synctools.mapping.UnknownProperty
 import com.etebase.client.Collection
 import net.fortuna.ical4j.model.Property
 import com.etesync.syncadapter.Constants
@@ -274,5 +276,64 @@ class CalendarSyncTest : SyncTestBase() {
         val remote = remoteEvents(calendar).getValue(uid)
         assertEquals("All day, renamed", remote.summary)
         assertEquals("20270105", remote.property(Property.DTSTART))
+    }
+
+    /** Unknown properties of events that older versions haven't written since before 2020 */
+    @Test
+    fun dataOfOlderAppVersionsIsKept() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(calendar, uid, ics(uid, "Old event", "X-ETESYNC-TEST:kept"))
+        syncCalendars()
+        val etags = otherDevice.items(calendar).mapValues { it.value.etag }
+        val eventId = localEventId(uid)
+
+        val extUri = ExtendedProperties.CONTENT_URI.buildUpon()
+                .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, account.name)
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, account.type)
+                .build()
+        val names = {
+            context.contentResolver.query(extUri, arrayOf(ExtendedProperties.NAME),
+                    "${ExtendedProperties.EVENT_ID}=?", arrayOf(eventId.toString()), null)!!.use { cursor ->
+                generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }.toList()
+            }
+        }
+        assertEquals(1, context.contentResolver.update(extUri, ContentValues().apply {
+            put(ExtendedProperties.NAME, LocalCalendar.LEGACY_UNKNOWN_PROPERTY_NAME)
+        }, "${ExtendedProperties.EVENT_ID}=? AND ${ExtendedProperties.NAME}=?",
+                arrayOf(eventId.toString(), UnknownProperty.CONTENT_ITEM_TYPE)))
+
+        syncCalendars()
+        assertEquals(listOf(UnknownProperty.CONTENT_ITEM_TYPE), names())
+        context.contentResolver.query(ContentUris.withAppendedId(Events.CONTENT_URI, eventId),
+                arrayOf(Events.DIRTY), null, null, null)!!.use { cursor ->
+            assertTrue(cursor.moveToNext())
+            assertEquals(0, cursor.getInt(0))
+        }
+        assertEquals(etags, otherDevice.items(calendar).mapValues { it.value.etag })
+
+        userUpdateTitle(eventId, "Old event, edited")
+        syncCalendars()
+        val remote = remoteEvents(calendar).getValue(uid)
+        assertEquals("Old event, edited", remote.summary)
+        assertEquals("kept", remote.property("X-ETESYNC-TEST"))
+    }
+
+    /** Some clients keep adding the same property; more rows than a transaction allows used to block the event. */
+    @Test
+    fun repeatedPropertiesDontBlockAnEvent() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(calendar, uid, ics(uid, "Repeated", (List(600) { "X-APPLE-SORT-ORDER:0" } + "X-ETESYNC-TEST:kept").joinToString("\n")))
+        syncCalendars()
+        assertEquals("Repeated", localEvents().getValue(uid).summary)
+
+        userUpdateTitle(localEventId(uid), "Repeated, edited")
+        syncCalendars()
+        val remote = remoteEvents(calendar).getValue(uid)
+        assertEquals("Repeated, edited", remote.summary)
+        assertEquals("kept", remote.property("X-ETESYNC-TEST"))
+        assertEquals(1, Regex("X-APPLE-SORT-ORDER:0").findAll(otherDevice.items(calendar).getValue(uid).contentString).count())
     }
 }

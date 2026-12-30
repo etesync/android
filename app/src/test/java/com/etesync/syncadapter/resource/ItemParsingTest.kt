@@ -90,4 +90,18 @@ class ItemParsingTest {
         assertFalse(main.getProperty<Property>(Property.RECURRENCE_ID).isPresent)
         assertEquals(1, task.exceptions.size)
     }
+
+    @Test
+    fun exactDuplicatePropertiesAreDropped() {
+        val repeated = List(600) { "X-APPLE-SORT-ORDER:0" }
+        val event = ItemParsing.parseEvents(calendar(
+                *(listOf("BEGIN:VEVENT", "UID:repeated", "DTSTAMP:20261229T120000Z", "DTSTART:20270105T100000Z",
+                        "X-OTHER:1", "X-OTHER:2", "X-OTHER;X-PARAM=a:1") + repeated + "END:VEVENT").toTypedArray())).single()
+        val task = ItemParsing.parseTasks(calendar(
+                *(listOf("BEGIN:VTODO", "UID:repeated", "DTSTAMP:20261229T120000Z") + repeated + "END:VTODO").toTypedArray())).single()
+
+        assertEquals(listOf("0"), event.main!!.getProperties<Property>("X-APPLE-SORT-ORDER").map { it.value })
+        assertEquals(listOf("1", "2", "1"), event.main!!.getProperties<Property>("X-OTHER").map { it.value })
+        assertEquals(1, task.main!!.getProperties<Property>("X-APPLE-SORT-ORDER").size)
+    }
 }
