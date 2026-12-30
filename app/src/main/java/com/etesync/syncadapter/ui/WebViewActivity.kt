@@ -8,11 +8,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import android.webkit.*
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.ActionBar
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.R
@@ -35,6 +35,16 @@ class WebViewActivity : BaseActivity() {
         uri = addQueryParams(uri)
         mWebView = findViewById<View>(R.id.webView) as WebView
         mProgressBar = findViewById<View>(R.id.progressBar) as ProgressBar
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (mWebView!!.canGoBack()) {
+                    mWebView!!.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
 
         mWebView!!.settings.javaScriptEnabled = true
         if (savedInstanceState == null) {
@@ -146,16 +156,6 @@ class WebViewActivity : BaseActivity() {
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         mWebView!!.restoreState(savedInstanceState)
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (mWebView!!.canGoBack()) {
-                mWebView!!.goBack()
-                return true
-            }
-        }
-        return super.onKeyDown(keyCode, event)
     }
 
     companion object {
