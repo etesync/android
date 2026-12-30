@@ -61,10 +61,11 @@ jobs:
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         # 10.0.2.2 is the host, as seen from the emulator.
         # synctools' AndroidTimeZonesTest resolves every zone id, including ical4j's temporary ones from released registries.
+        # A test that hangs (seen once in cert4android's) fails the step while the emulator is still up for its log.
         script: |
           adb install opentasks.apk
           adb logcat -G 128M
-          ./gradlew --continue connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.etebaseServer=http://10.0.2.2:3735 -Pandroid.testInstrumentationRunnerArguments.notClass=at.bitfire.synctools.icalendar.AndroidTimeZonesTest || (adb logcat -d > logcat.txt; exit 1)
+          timeout 20m ./gradlew --continue connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.etebaseServer=http://10.0.2.2:3735 -Pandroid.testInstrumentationRunnerArguments.notClass=at.bitfire.synctools.icalendar.AndroidTimeZonesTest || (adb logcat -d > logcat.txt; exit 1)
 
     - name: Upload test reports
       if: failure()
