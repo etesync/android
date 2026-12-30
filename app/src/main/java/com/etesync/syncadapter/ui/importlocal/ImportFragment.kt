@@ -405,6 +405,9 @@ class ImportFragment : DialogFragment() {
     }
 
     fun onImportResult(importResult: ImportResult) {
+        if (importResult.added + importResult.updated > 0)
+            requestSync(requireContext().applicationContext, account)
+
         val fragment = ResultFragment.newInstance(importResult)
         parentFragmentManager.commit(true) {
             add(fragment, "importResult")

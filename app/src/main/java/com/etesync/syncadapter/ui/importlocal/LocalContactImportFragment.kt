@@ -217,6 +217,9 @@ class LocalContactImportFragment : Fragment() {
     }
 
     fun onImportResult(importResult: ResultFragment.ImportResult) {
+        if (importResult.added + importResult.updated > 0)
+            requestSync(requireContext().applicationContext, account)
+
         val fragment = ResultFragment.newInstance(importResult)
         parentFragmentManager.commit(true) {
             add(fragment, "importResult")

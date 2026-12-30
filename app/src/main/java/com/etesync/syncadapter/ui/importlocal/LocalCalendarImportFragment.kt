@@ -17,6 +17,7 @@ import androidx.fragment.app.ListFragment
 import androidx.fragment.app.commit
 import at.bitfire.ical4android.CalendarStorageException
 import com.etesync.syncadapter.R
+import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.resource.LocalCalendar
@@ -244,6 +245,9 @@ class LocalCalendarImportFragment : ListFragment() {
     }
 
     fun onImportResult(importResult: ResultFragment.ImportResult) {
+        if (importResult.added + importResult.updated > 0)
+            requestSync(requireContext().applicationContext, account)
+
         val fragment = ResultFragment.newInstance(importResult)
         parentFragmentManager.commit(true) {
             add(fragment, "importResult")
