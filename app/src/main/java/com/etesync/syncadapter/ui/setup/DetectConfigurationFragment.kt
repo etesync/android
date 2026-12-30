@@ -19,8 +19,11 @@ import androidx.fragment.app.DialogFragment
 import androidx.loader.app.LoaderManager
 import androidx.loader.content.AsyncTaskLoader
 import androidx.loader.content.Loader
+import com.etesync.syncadapter.App
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.log.Logger
+import com.etesync.syncadapter.model.ServiceDB
+import com.etesync.syncadapter.model.Settings
 import com.etesync.syncadapter.ui.DebugInfoActivity
 import com.etesync.syncadapter.ui.setup.BaseConfigurationFinder.Configuration
 import androidx.lifecycle.lifecycleScope
@@ -65,7 +68,7 @@ class DetectConfigurationFragment : DialogFragment() {
                 Logger.log.warning("Failed login configuration ${data.error?.localizedMessage}")
                 // no service found: show error message
                 requireFragmentManager().beginTransaction()
-                        .add(NothingDetectedFragment.newInstance(data.error!!.localizedMessage), null)
+                        .add(NothingDetectedFragment.newInstance(data.error!!.localizedMessage + proxyHint()), null)
                         .commitAllowingStateLoss()
             } else if (data.isLegacy) {
                 // legacy service found: continue
@@ -85,6 +88,20 @@ class DetectConfigurationFragment : DialogFragment() {
             Logger.log.severe("Configuration detection failed")
 
         dismissAllowingStateLoss()
+    }
+
+    private fun proxyHint(): String {
+        val dbHelper = ServiceDB.OpenHelper(requireContext())
+        try {
+            val settings = Settings(dbHelper.readableDatabase)
+            if (!settings.getBoolean(App.OVERRIDE_PROXY, false))
+                return ""
+            val host = settings.getString(App.OVERRIDE_PROXY_HOST, App.OVERRIDE_PROXY_HOST_DEFAULT)
+            val port = settings.getInt(App.OVERRIDE_PROXY_PORT, App.OVERRIDE_PROXY_PORT_DEFAULT)
+            return "\n\n" + getString(R.string.login_proxy_hint, "$host:$port")
+        } finally {
+            dbHelper.close()
+        }
     }
 
     class NothingDetectedFragment : DialogFragment() {
