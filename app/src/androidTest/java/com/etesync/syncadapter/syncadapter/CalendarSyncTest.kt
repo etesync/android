@@ -41,8 +41,8 @@ class CalendarSyncTest : SyncTestBase() {
     private fun localCalendar(): LocalCalendar = localCalendars().single()
 
     /** The calendar's events by UID, failing on duplicates. */
-    private fun localEvents(): Map<String, ParsedItem> {
-        val events = localCalendar().findAll().map { ParsedItem(it.toAssociatedEvents(persistGeneratedUid = false)) }
+    private fun localEvents(calendar: LocalCalendar = localCalendar()): Map<String, ParsedItem> {
+        val events = calendar.findAll().map { ParsedItem(it.toAssociatedEvents(persistGeneratedUid = false)) }
         val byUid = events.associateBy { it.uid!! }
         assertEquals("Duplicate events: ${events.map { it.uid }}", events.size, byUid.size)
         return byUid
@@ -345,4 +345,87 @@ class CalendarSyncTest : SyncTestBase() {
         assertEquals("kept", remote.property("X-ETESYNC-TEST"))
         assertEquals(1, Regex("X-APPLE-SORT-ORDER:0").findAll(otherDevice.items(calendar).getValue(uid).contentString).count())
     }
+
+    @Test
+    fun richEventSurvivesALocalEdit() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        val original = """
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            PRODID:-//EteSync//Sync tests//EN
+            BEGIN:VEVENT
+            UID:$uid
+            DTSTAMP:20261229T120000Z
+            DTSTART;TZID=America/New_York:20270105T100000
+            DTEND;TZID=America/New_York:20270105T113000
+            SUMMARY:Planning meeting
+            LOCATION:Room 4
+            DESCRIPTION:Bring the numbers
+            URL:https://example.com/meeting
+            CATEGORIES:Work,Planning
+            COLOR:darkred
+            CLASS:PRIVATE
+            STATUS:TENTATIVE
+            TRANSP:TRANSPARENT
+            PRIORITY:1
+            ORGANIZER:mailto:olga@example.com
+            ATTENDEE;CN=Ann Attendee;PARTSTAT=ACCEPTED:mailto:ann@example.com
+            ATTENDEE;CN=Otto Optional;PARTSTAT=TENTATIVE;ROLE=OPT-PARTICIPANT:mailto:otto@example.com
+            X-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE
+            X-ETESYNC-TEST:kept
+            BEGIN:VALARM
+            ACTION:DISPLAY
+            TRIGGER:-PT10M
+            DESCRIPTION:Planning meeting
+            END:VALARM
+            END:VEVENT
+            END:VCALENDAR
+        """.trimIndent().replace("\n", "\r\n")
+        otherDevice.add(calendar, uid, original)
+        syncCalendars()
+
+        userUpdateTitle(localEventId(uid), "Planning meeting, moved")
+        syncCalendars()
+
+        val expected = ParsedItem.events(original).single()
+        val uploaded = remoteEvents(calendar).getValue(uid)
+        assertEquals("Planning meeting, moved", uploaded.summary)
+        val ignored = setOf(Property.SUMMARY, Property.DTSTAMP, Property.LAST_MODIFIED, Property.SEQUENCE)
+        val uploadedLines = uploaded.propertyLines(ignored)
+        val lost = expected.propertyLines(ignored) - uploadedLines.toSet()
+        assertTrue("Lost in the upload: $lost\nUploaded: $uploadedLines", lost.isEmpty())
+        assertEquals(expected.alarmTriggers, uploaded.alarmTriggers)
+    }
+
+    @Test
+    fun calendarChangesElsewhereReachTheDevice() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(calendar, uid, ics(uid, "In a calendar that changes"))
+        syncCalendars()
+
+        otherDevice.updateCollection(calendar, "Renamed calendar", "#FF0000")
+        val added = otherDevice.createCollection(Constants.ETEBASE_TYPE_CALENDAR, "Added calendar")
+        syncCalendars()
+        assertEquals(setOf("Renamed calendar", "Added calendar"), localCalendars().map { it.displayName }.toSet())
+        val renamed = localCalendars().single { it.displayName == "Renamed calendar" }
+        assertEquals(0xFFFF0000.toInt(), calendarColor(renamed.id))
+        assertEquals(setOf(uid), localEvents(renamed).keys)
+
+        otherDevice.deleteCollection(calendar)
+        syncCalendars()
+        assertEquals(listOf("Added calendar"), localCalendars().map { it.displayName })
+
+        otherDevice.deleteCollection(added)
+        syncCalendars()
+        assertTrue(localCalendars().isEmpty())
+    }
+
+    private fun calendarColor(id: Long): Int =
+            context.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id),
+                    arrayOf(CalendarContract.Calendars.CALENDAR_COLOR), null, null, null)!!.use { cursor ->
+                assertTrue(cursor.moveToNext())
+                cursor.getInt(0)
+            }
 }

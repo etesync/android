@@ -207,6 +207,24 @@ abstract class SyncTestBase {
             return collection
         }
 
+        fun updateCollection(collection: Collection, name: String, color: String?) {
+            val colMgr = etebase.collectionManager
+            val current = colMgr.fetch(collection.uid)
+            val meta = current.meta
+            meta.name = name
+            meta.color = color
+            meta.mtime = System.currentTimeMillis()
+            current.meta = meta
+            colMgr.upload(current)
+        }
+
+        fun deleteCollection(collection: Collection) {
+            val colMgr = etebase.collectionManager
+            val current = colMgr.fetch(collection.uid)
+            current.delete()
+            colMgr.upload(current)
+        }
+
         fun collections(type: String): List<Collection> =
                 etebase.collectionManager.list(type).data.filter { !it.isDeleted }
 

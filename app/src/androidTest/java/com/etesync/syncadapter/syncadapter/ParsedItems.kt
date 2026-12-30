@@ -6,6 +6,8 @@ import com.etesync.syncadapter.resource.uid
 import net.fortuna.ical4j.model.Parameter
 import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.component.CalendarComponent
+import net.fortuna.ical4j.model.component.VEvent
+import net.fortuna.ical4j.model.component.VToDo
 import net.fortuna.ical4j.model.parameter.TzId
 import kotlin.jvm.optionals.getOrNull
 
@@ -24,7 +26,28 @@ class ParsedItem(components: AssociatedComponents<out CalendarComponent>) {
 
     fun property(name: String): String? = main.text(name)
 
+    /** The main component's properties as `NAME;PARAM=value:value` lines, keeping only [PARAMETERS], without [except]. */
+    fun propertyLines(except: Set<String>): List<String> =
+            main.propertyList.all
+                    .filterNot { except.contains(it.name.uppercase()) }
+                    .map { property ->
+                        val params = PARAMETERS.mapNotNull { name ->
+                            property.getParameter<Parameter>(name).getOrNull()?.let { ";$name=${it.value}" }
+                        }
+                        "${property.name.uppercase()}${params.joinToString("")}:${property.value}"
+                    }
+                    .sorted()
+
+    val alarmTriggers: List<String> =
+            when (main) {
+                is VEvent -> main.alarms
+                is VToDo -> main.alarms
+                else -> emptyList()
+            }.mapNotNull { it.getProperty<Property>(Property.TRIGGER).getOrNull()?.value }.sorted()
+
     companion object {
+        private val PARAMETERS = listOf(Parameter.TZID, Parameter.VALUE, Parameter.CN, Parameter.PARTSTAT, Parameter.ROLE)
+
         fun events(ics: String) = ItemParsing.parseEvents(ics).map { ParsedItem(it) }
         fun tasks(ics: String) = ItemParsing.parseTasks(ics).map { ParsedItem(it) }
 
