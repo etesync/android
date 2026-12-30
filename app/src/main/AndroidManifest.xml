@@ -89,14 +89,7 @@
                 android:resource="@xml/account_authenticator"/>
         </service>
 
-        <!--
-             Sync adapter services must NOT be exported. They are bound by the system server
-             (SyncManager), which is exempt from the exported check, so the sync framework keeps
-             working without it. Exporting them hands the ISyncAdapter Binder to any local app,
-             which can then crash the sync process with a malformed transaction (NPE in
-             AbstractThreadedSyncAdapter.handleOnUnsyncableAccount).
-             See https://github.com/etesync/android/issues/295.
-        -->
+        <!-- Sync adapters are bound by the system, which doesn't need them exported (#295) -->
 
         <!-- Normal account -->
         <service

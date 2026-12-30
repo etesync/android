@@ -128,18 +128,16 @@ dependencies {
     def etebaseVersion = '2.4.1'
     implementation "com.etebase:client:$etebaseVersion"
 
-    // ACRA kept at 5.7.0 in Phase 1: newer 5.x is built with Kotlin >= 1.9 and its
-    // metadata would be rejected by the Kotlin 1.8.21 compiler. Bump in Phase 2 with Kotlin.
+    // newer ACRA versions need Kotlin >= 1.9
     def acraVersion = '5.7.0'
     implementation "ch.acra:acra-http:$acraVersion"
     implementation "ch.acra:acra-dialog:$acraVersion"
-    // legacy-* artifacts only ever shipped at 1.0.0; core is bumped explicitly below.
     def supportVersion = '1.0.0'
     implementation "androidx.legacy:legacy-support-core-ui:$supportVersion"
     implementation "androidx.core:core:1.12.0"
     implementation "androidx.appcompat:appcompat:1.6.1"
     implementation "androidx.cardview:cardview:1.0.0"
-    // KTX extensions — capped at versions built with Kotlin <= 1.8 (Phase 1 keeps Kotlin 1.8.21).
+    // KTX extensions: newer versions need Kotlin >= 1.9
     implementation "androidx.core:core-ktx:1.12.0"
     implementation "androidx.fragment:fragment-ktx:1.6.2"
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0"
@@ -159,7 +157,7 @@ dependencies {
     kapt "io.requery:requery-processor:$requeryVersion"
     implementation 'com.google.code.findbugs:jsr305:3.0.2'
 
-    // okhttp stays on 4.x for JDK8/minSdk21 compatibility; 4.12.0 fixes CVE-2021-0341.
+    // okhttp 5 doesn't support minSdk 21
     def okhttp3Version = "4.12.0"
     implementation "com.squareup.okhttp3:okhttp:$okhttp3Version"
     implementation "com.squareup.okhttp3:logging-interceptor:$okhttp3Version"

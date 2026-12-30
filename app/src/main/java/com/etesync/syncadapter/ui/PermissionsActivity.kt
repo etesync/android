@@ -88,8 +88,6 @@ class PermissionsActivity : BaseActivity() {
 
         fun requestAllPermissions(activity: Activity) {
             var permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS) + TASK_PROVIDERS.flatMap { it.permissions.toList() }
-            // Android 13+ (API 33) requires the notification permission at runtime; without it the
-            // app's sync/status notifications are silently dropped.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 permissions += Manifest.permission.POST_NOTIFICATIONS
             ActivityCompat.requestPermissions(activity, permissions, REQUEST_CODE_ASK_MULTIPLE_PERMISSIONS)
