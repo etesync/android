@@ -162,30 +162,62 @@ class AboutActivity : BaseActivity() {
                 "Tom Hacohen",
                 R.string.about_license_info_no_warranty, "gpl-3.0-standalone.html"
         ), ComponentInfo(
-                "DAVdroid", "(forked from)", "https://syncadapter.bitfire.at",
-                "Ricki Hirner, Bernhard Stockmann (bitfire web engineering)",
-                R.string.about_license_info_no_warranty, "gpl-3.0-standalone.html"
+                "DAVx⁵", "(forked from)", "https://www.davx5.com",
+                "Ricki Hirner, Bernhard Stockmann (bitfire web engineering)", R.string.about_license_info_no_warranty, "gpl-3.0-standalone.html"
+        ), ComponentInfo(
+                "synctools", null, "https://github.com/bitfireAT/davx5-ose",
+                "DAVx⁵ contributors (bitfire web engineering)", R.string.about_license_info_no_warranty, "gpl-3.0-standalone.html"
+        ), ComponentInfo(
+                "cert4android", null, "https://github.com/bitfireAT/cert4android",
+                "Ricki Hirner (bitfire web engineering)", R.string.about_license_info_no_warranty, "mpl-2.0.html"
+        ), ComponentInfo(
+                "Etebase", null, "https://www.etebase.com",
+                "EteSync Ltd", R.string.about_license_info_no_warranty, "bsd-3clause.html"
+        ), ComponentInfo(
+                "EteSync Journal Manager", null, "https://github.com/etesync/journal-manager",
+                "Tom Hacohen", R.string.about_license_info_no_warranty, "lgpl-3.0.html"
+        ), ComponentInfo(
+                "ACRA", null, "https://www.acra.ch",
+                "ACRA contributors", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
                 "AmbilWarna", null, "https://github.com/yukuku/ambilwarna",
                 "Yuku", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
-                "Apache Commons", null, "http://commons.apache.org/",
+                "Android Jetpack and Material Components", null, "https://developer.android.com/jetpack",
+                "The Android Open Source Project", R.string.about_license_info_no_warranty, "apache2.html"
+        ), ComponentInfo(
+                "Apache Commons", null, "https://commons.apache.org/",
                 "Apache Software Foundation", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
-                "dnsjava", null, "http://dnsjava.org/",
-                "Brian Wellington", R.string.about_license_info_no_warranty, "bsd.html"
+                "ExpandableLayout", null, "https://github.com/cachapa/ExpandableLayout",
+                "Daniel Cachapa", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
                 "ez-vcard", Ezvcard.VERSION, "https://github.com/mangstadt/ez-vcard",
                 "Michael Angstadt", R.string.about_license_info_no_warranty, "bsd.html"
         ), ComponentInfo(
-                "ical4j", "2.x", "https://ical4j.github.io/",
+                "Gson", null, "https://github.com/google/gson",
+                "Google Inc.", R.string.about_license_info_no_warranty, "apache2.html"
+        ), ComponentInfo(
+                "Guava", null, "https://github.com/google/guava",
+                "The Guava Authors", R.string.about_license_info_no_warranty, "apache2.html"
+        ), ComponentInfo(
+                "ical4j", "4.x", "https://ical4j.github.io/",
                 "Ben Fortuna", R.string.about_license_info_no_warranty, "bsd-3clause.html"
+        ), ComponentInfo(
+                "Kotlin", null, "https://kotlinlang.org/",
+                "JetBrains s.r.o. and Kotlin Programming Language contributors", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
                 "OkHttp", null, "https://square.github.io/okhttp/",
                 "Square, Inc.", R.string.about_license_info_no_warranty, "apache2.html"
         ), ComponentInfo(
-                "Project Lombok", null, "https://projectlombok.org/",
-                "The Project Lombok Authors", R.string.about_license_info_no_warranty, "mit.html"
+                "requery", null, "https://github.com/requery/requery",
+                "requery.io", R.string.about_license_info_no_warranty, "apache2.html"
+        ), ComponentInfo(
+                "SLF4J", null, "https://www.slf4j.org/",
+                "QOS.ch Sarl", R.string.about_license_info_no_warranty, "mit.html"
+        ), ComponentInfo(
+                "TapTargetView", null, "https://github.com/KeepSafe/TapTargetView",
+                "Keepsafe Software Inc.", R.string.about_license_info_no_warranty, "apache2.html"
         ))
     }
 

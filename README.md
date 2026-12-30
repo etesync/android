@@ -42,7 +42,9 @@ To help with translation please go to [our Weblate page](https://hosted.weblate.
 Third Party Code
 ================
 
-EteSync's source code was originally based on [DAVdroid](https://www.davx5.com) but the codebases has since diverged quite significantly.
+EteSync's source code was originally based on [DAVdroid](https://www.davx5.com) (now DAVx⁵), but the codebases have since diverged quite significantly.
+
+EteSync uses [synctools](https://github.com/bitfireAT/davx5-ose/tree/main/synctools) from [DAVx⁵](https://github.com/bitfireAT/davx5-ose) (GPLv3) to read and write contacts, calendars and tasks in the Android content providers, and [cert4android](https://github.com/bitfireAT/cert4android) (MPL 2.0) for custom certificate management. Both are included as git submodules.
 
 This project relies on many great third party libraries. Please take a look at the
-app's about menu for more information about them and their licenses.
+app's about screen for more information about them and their licenses.
