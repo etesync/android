@@ -49,7 +49,7 @@ constructor(internal val context: Context, internal val account: Account) {
         }
         set(uri) = accountManager.setUserData(account, KEY_URI, uri.toString())
 
-    var authToken: String
+    var authToken: String?
         get() = accountManager.getUserData(account, KEY_TOKEN)
         set(token) = accountManager.setUserData(account, KEY_TOKEN, token)
 

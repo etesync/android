@@ -13,6 +13,12 @@
 
 # Kotlin
 -dontwarn kotlin.**
+# Release builds never had Kotlin's not-null checks on parameters and on values from Java calls (the app used
+# -Xno-param-assertions and -Xno-call-assertions), and parts of the app depend on that. Kotlin 2 ignores those flags.
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(java.lang.Object, java.lang.String);
+    public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
+}
 
 # Apache Commons
 -dontwarn javax.script.**
