@@ -261,4 +261,80 @@ class TaskSyncTest : SyncTestBase() {
             .appendQueryParameter(TaskContract.ACCOUNT_NAME, account.name)
             .appendQueryParameter(TaskContract.ACCOUNT_TYPE, account.type)
             .build()
+
+    @Test
+    fun richTaskSurvivesALocalEdit() {
+        val list = otherDevice.createCollection(Constants.ETEBASE_TYPE_TASKS, "Test tasks")
+        val uid = UUID.randomUUID().toString()
+        val original = """
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            PRODID:-//EteSync//Sync tests//EN
+            BEGIN:VTODO
+            UID:$uid
+            DTSTAMP:20261229T120000Z
+            SUMMARY:Pack for the trip
+            DESCRIPTION:Passport and chargers
+            LOCATION:Home
+            URL:https://example.com/trip
+            PRIORITY:3
+            CLASS:CONFIDENTIAL
+            STATUS:IN-PROCESS
+            PERCENT-COMPLETE:40
+            DTSTART;TZID=Europe/Vienna:20270108T090000
+            DUE;TZID=Europe/Vienna:20270110T170000
+            CATEGORIES:Travel
+            X-ETESYNC-TEST:kept
+            BEGIN:VALARM
+            ACTION:DISPLAY
+            TRIGGER:-PT1H
+            DESCRIPTION:Pack for the trip
+            END:VALARM
+            END:VTODO
+            END:VCALENDAR
+        """.trimIndent().replace("\n", "\r\n")
+        otherDevice.add(list, uid, original)
+        syncTasks()
+
+        val id = withProvider { provider ->
+            LocalTaskList.find(account, provider, null, null).single().findAll().single { it.uuid == uid }.id!!
+        }
+        userUpdateTitle(id, "Pack for the trip, soon")
+        syncTasks()
+
+        val expected = ParsedItem.tasks(original).single()
+        val uploaded = remoteTasks(list).getValue(uid)
+        assertEquals("Pack for the trip, soon", uploaded.summary)
+        val ignored = setOf(Property.SUMMARY, Property.DTSTAMP, Property.LAST_MODIFIED, Property.SEQUENCE)
+        val uploadedLines = uploaded.propertyLines(ignored)
+        val lost = expected.propertyLines(ignored) - uploadedLines.toSet()
+        assertTrue("Lost in the upload: $lost\nUploaded: $uploadedLines", lost.isEmpty())
+        assertEquals(expected.alarmTriggers, uploaded.alarmTriggers)
+    }
+
+    @Test
+    fun taskListChangesElsewhereReachTheDevice() {
+        val list = otherDevice.createCollection(Constants.ETEBASE_TYPE_TASKS, "Test tasks")
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(list, uid, vtodo(uid, "In a list that changes"))
+        syncTasks()
+
+        otherDevice.updateCollection(list, "Renamed tasks", "#00FF00")
+        syncTasks()
+        val renamed = localTaskLists().single()
+        assertEquals("Renamed tasks", renamed.name)
+        assertEquals(0xFF00FF00.toInt(), taskListColor(renamed.id))
+        assertEquals(setOf(uid), localTasks().keys)
+
+        otherDevice.deleteCollection(list)
+        syncTasks()
+        assertTrue(localTaskLists().isEmpty())
+    }
+
+    private fun taskListColor(id: Long): Int =
+            context.contentResolver.query(ContentUris.withAppendedId(TaskLists.getContentUri(providerName.authority), id),
+                    arrayOf(TaskLists.LIST_COLOR), null, null, null)!!.use { cursor ->
+                assertTrue(cursor.moveToNext())
+                cursor.getInt(0)
+            }
 }

@@ -3,10 +3,14 @@ package com.etesync.syncadapter.syncadapter
 import android.accounts.AccountManager
 import android.content.ContentUris
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.util.Base64
 import android.os.Parcel
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
+import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.Groups
@@ -20,6 +24,7 @@ import com.etesync.syncadapter.resource.LocalAddressBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.StringReader
 import java.util.UUID
 
@@ -318,4 +323,152 @@ class ContactSyncTest : SyncTestBase() {
                     rows += cursor.getString(0)
                 rows
             }
+
+    @Test
+    fun richContactSurvivesALocalEdit() {
+        val addressBook = createRemoteAddressBook()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(addressBook, uid, listOf(
+                "BEGIN:VCARD",
+                "VERSION:3.0",
+                "UID:$uid",
+                "N:Doe;Jane;Quinn;Dr.;Jr.",
+                "FN:Dr. Jane Quinn Doe Jr.",
+                "X-PHONETIC-FIRST-NAME:Jein",
+                "X-PHONETIC-LAST-NAME:Dou",
+                "NICKNAME:JD",
+                "ORG:Example Corp;Research",
+                "TITLE:Chief Tester",
+                "ROLE:Breaks things",
+                "TEL;TYPE=CELL:+1 555 0100",
+                "TEL;TYPE=WORK:+1 555 0101",
+                "item1.TEL:+1 555 0102",
+                "item1.X-ABLabel:Boat phone",
+                "EMAIL;TYPE=HOME:jane@example.com",
+                "EMAIL;TYPE=WORK:jane@work.example.com",
+                "ADR;TYPE=HOME:;;1 Main St;Springfield;IL;62701;USA",
+                "URL:https://example.com/jane",
+                "IMPP:xmpp:jane@example.com",
+                "BDAY:1980-04-01",
+                "item2.X-ABDATE:2010-06-15",
+                "item2.X-ABLabel:Graduation",
+                "NOTE:Met at the conference",
+                "PHOTO;ENCODING=b;TYPE=JPEG:${Base64.encodeToString(jpeg(), Base64.NO_WRAP)}",
+                "X-SOCIALPROFILE;TYPE=twitter:https://twitter.com/jane",
+                "X-ETESYNC-TEST:kept",
+                "END:VCARD"
+        ).joinToString("\r\n"))
+        syncContacts()
+
+        userSetNote(localContactId(uid), "Edited on the phone")
+        syncContacts()
+
+        val contact = remoteContacts(addressBook).getValue(uid)
+        assertEquals("Edited on the phone", contact.note)
+        assertEquals(listOf("Dr.", "Jane", "Quinn", "Doe", "Jr."),
+                listOf(contact.prefix, contact.givenName, contact.middleName, contact.familyName, contact.suffix))
+        assertEquals(listOf("Jein", "Dou"), listOf(contact.phoneticGivenName, contact.phoneticFamilyName))
+        assertEquals(listOf("JD"), contact.nickName?.property?.values)
+        assertEquals(listOf("Example Corp", "Research"), contact.organization?.values)
+        assertEquals(listOf("Chief Tester", "Breaks things"), listOf(contact.jobTitle, contact.jobDescription))
+        assertEquals(setOf("+1 555 0100", "+1 555 0101", "+1 555 0102"), contact.phoneNumbers.map { it.property.text }.toSet())
+        assertEquals("Boat phone", contact.phoneNumbers.single { it.property.text == "+1 555 0102" }.label)
+        assertEquals(setOf("jane@example.com", "jane@work.example.com"), contact.emails.map { it.property.value }.toSet())
+        val address = contact.addresses.single().property
+        assertEquals(listOf("1 Main St", "Springfield", "IL", "62701", "USA"),
+                listOf(address.streetAddress, address.locality, address.region, address.postalCode, address.country))
+        assertEquals(listOf("https://example.com/jane"), contact.urls.map { it.property.value })
+        assertEquals(listOf("xmpp:jane@example.com"), contact.impps.map { it.property.uri.toString() })
+        assertEquals("1980-04-01", contact.birthDay?.date?.toString())
+        assertEquals(listOf("Graduation"), contact.customDates.map { it.label })
+        assertTrue("Photo lost", contact.photo?.isNotEmpty() == true)
+        val unknown = contact.unknownProperties ?: ""
+        assertTrue("Unknown properties lost: $unknown", unknown.contains("X-SOCIALPROFILE") && unknown.contains("X-ETESYNC-TEST:kept"))
+    }
+
+    @Test
+    fun groupChangesOnThePhoneReachTheServer() {
+        val addressBook = createRemoteAddressBook()
+        val contactUid = UUID.randomUUID().toString()
+        otherDevice.add(addressBook, contactUid, vcard(contactUid, "Future Member"))
+        syncContacts()
+        val contactId = localContactId(contactUid)
+
+        val groupId = userInsertGroup("Made on the phone")
+        userAddToGroup(contactId, groupId)
+        syncContacts()
+        val group = remoteContacts(addressBook).values.single { it.group }
+        assertEquals("Made on the phone", group.displayName)
+        assertEquals(setOf(contactUid), group.members)
+
+        userRemoveFromGroup(contactId, groupId)
+        syncContacts()
+        assertEquals(emptySet<String>(), remoteContacts(addressBook).values.single { it.group }.members)
+
+        userAddToGroup(contactId, groupId)
+        syncContacts()
+        assertEquals(setOf(contactUid), remoteContacts(addressBook).values.single { it.group }.members)
+
+        assertEquals(1, context.contentResolver.delete(ContentUris.withAppendedId(Groups.CONTENT_URI, groupId), null, null))
+        syncContacts()
+        assertEquals(setOf(contactUid), remoteContacts(addressBook).keys)
+        assertEquals("Future Member", remoteContacts(addressBook).getValue(contactUid).displayName)
+    }
+
+    @Test
+    fun addressBookChangesElsewhereReachTheDevice() {
+        val addressBook = createRemoteAddressBook()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(addressBook, uid, vcard(uid, "Stays put"))
+        syncContacts()
+
+        otherDevice.updateCollection(addressBook, "Renamed contacts", null)
+        syncContacts()
+        assertTrue(localAddressBook().account.name.startsWith("Renamed contacts "))
+        assertEquals(setOf(uid), localContacts().keys)
+
+        otherDevice.deleteCollection(addressBook)
+        syncContacts()
+        waitUntil("the address book to be removed") {
+            AccountManager.get(context).getAccountsByType(App.addressBookAccountType).isEmpty()
+        }
+    }
+
+    private fun jpeg(): ByteArray {
+        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLUE)
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+    }
+
+    private fun userSetNote(rawContactId: Long, note: String) {
+        val values = ContentValues()
+        values.put(Note.NOTE, note)
+        assertEquals(1, context.contentResolver.update(Data.CONTENT_URI, values,
+                "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?", arrayOf(rawContactId.toString(), Note.CONTENT_ITEM_TYPE)))
+    }
+
+    private fun userInsertGroup(title: String): Long {
+        val addressBookAccount = localAddressBook().account
+        val values = ContentValues()
+        values.put(Groups.ACCOUNT_TYPE, addressBookAccount.type)
+        values.put(Groups.ACCOUNT_NAME, addressBookAccount.name)
+        values.put(Groups.TITLE, title)
+        return ContentUris.parseId(context.contentResolver.insert(Groups.CONTENT_URI, values)!!)
+    }
+
+    private fun userAddToGroup(rawContactId: Long, groupId: Long) {
+        val values = ContentValues()
+        values.put(Data.RAW_CONTACT_ID, rawContactId)
+        values.put(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
+        values.put(GroupMembership.GROUP_ROW_ID, groupId)
+        context.contentResolver.insert(Data.CONTENT_URI, values)
+    }
+
+    private fun userRemoveFromGroup(rawContactId: Long, groupId: Long) =
+            assertEquals(1, context.contentResolver.delete(Data.CONTENT_URI,
+                    "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=? AND ${GroupMembership.GROUP_ROW_ID}=?",
+                    arrayOf(rawContactId.toString(), GroupMembership.CONTENT_ITEM_TYPE, groupId.toString())))
 }
