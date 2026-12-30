@@ -632,6 +632,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         var pushed = 0
         try {
             if (!chunkPushItems.isEmpty()) {
+                Logger.log.info("Pushing ${chunkPushItems.size} items")
                 val items = chunkPushItems
                 itemMgr.batch(items.toTypedArray())
 
