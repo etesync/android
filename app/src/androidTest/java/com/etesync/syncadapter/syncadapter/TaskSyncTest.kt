@@ -17,6 +17,7 @@ import org.dmfs.tasks.contract.TaskContract.Tasks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import android.os.ParcelFileDescriptor
 import org.junit.Before
 import org.junit.Test
 import java.util.UUID
@@ -32,7 +33,8 @@ class TaskSyncTest : SyncTestBase() {
         assumeTrue("OpenTasks isn't installed", LocalTaskList.tasksProviderAvailable(context, providerName))
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         for (permission in providerName.permissions)
-            automation.executeShellCommand("pm grant ${context.packageName} $permission").close()
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("pm grant ${context.packageName} $permission"))
+                    .use { it.readBytes() }
     }
 
     private fun vtodo(uid: String, summary: String) = """

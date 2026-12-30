@@ -26,6 +26,7 @@ import com.etesync.syncadapter.EtebaseLocalCache
 import com.etesync.syncadapter.HttpClient
 import com.etesync.syncadapter.ui.setup.BaseConfigurationFinder
 import com.etesync.syncadapter.ui.setup.CreateAccountFragment
+import com.etesync.syncadapter.utils.defaultSharedPreferences
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -72,6 +73,9 @@ abstract class SyncTestBase {
         assumeTrue("No etebaseServer instrumentation argument given, skipping sync tests", url != null)
         serverUrl = url!!
 
+        // only error notifications are of interest
+        context.defaultSharedPreferences.edit().putBoolean(App.CHANGE_NOTIFICATION, false).commit()
+
         username = "test_" + UUID.randomUUID().toString().replace("-", "").take(16)
         val client = Client.create(HttpClient.Builder(context).build().okHttpClient, serverUrl)
         otherDevice = OtherDevice(EtebaseAccount.signup(client, User(username, "$username@localhost"), password))
@@ -113,6 +117,8 @@ abstract class SyncTestBase {
     protected fun runSync(adapter: SyncAdapterService.SyncAdapter, account: Account, authority: String) {
         waitForSystemSyncs()
         notificationManager.cancelAll()
+        // the app skips refreshing the collection list within 5 seconds of the last refresh
+        SyncAdapterService.collectionLastFetchMap.clear()
 
         val provider = context.contentResolver.acquireContentProviderClient(authority)
         assertNotNull("No provider for $authority", provider)
