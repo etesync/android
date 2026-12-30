@@ -53,6 +53,9 @@ class AccountAuthenticatorService: Service(), OnAccountsUpdateListener {
                         addressBook.delete()
                 } catch (e: LocalStorageException) {
                     Logger.log.log(Level.SEVERE, "Couldn't get address book main account", e)
+                } catch (e: IllegalStateException) {
+                    // its user data is already gone while another cleanup removes it
+                    Logger.log.log(Level.WARNING, "Skipping address book account without main account", e)
                 }
 
             }
