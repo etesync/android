@@ -253,6 +253,7 @@ class App : Application() {
         val DISTRUST_SYSTEM_CERTIFICATES = "distrustSystemCerts"
         val LOG_TO_EXTERNAL_STORAGE = "logToExternalStorage"
         val OVERRIDE_PROXY = "overrideProxy"
+        val OVERRIDE_PROXY_TYPE = "overrideProxyType"
         val OVERRIDE_PROXY_HOST = "overrideProxyHost"
         val OVERRIDE_PROXY_PORT = "overrideProxyPort"
         val PREFER_TASKSORG = "preferTasksOrg"
@@ -261,6 +262,7 @@ class App : Application() {
         val THEME = "theme"
         val THEME_SYSTEM = "system"
 
+        val OVERRIDE_PROXY_TYPE_SOCKS = "socks"
         val OVERRIDE_PROXY_HOST_DEFAULT = "localhost"
         val OVERRIDE_PROXY_PORT_DEFAULT = 8118
 

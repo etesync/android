@@ -94,7 +94,11 @@ class HttpClient private constructor(
                                 settings.getInt(App.OVERRIDE_PROXY_PORT, App.OVERRIDE_PROXY_PORT_DEFAULT)
                         )
 
-                        val proxy = Proxy(Proxy.Type.HTTP, address)
+                        val type = if (settings.getString(App.OVERRIDE_PROXY_TYPE, null) == App.OVERRIDE_PROXY_TYPE_SOCKS)
+                            Proxy.Type.SOCKS
+                        else
+                            Proxy.Type.HTTP
+                        val proxy = Proxy(type, address)
                         orig.proxy(proxy)
                         Logger.log.log(Level.INFO, "Using proxy", proxy)
                     }

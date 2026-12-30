@@ -96,6 +96,14 @@ class AppSettingsActivity : BaseActivity() {
                 true
             }
 
+            (findPreference("proxy_type") as ListPreference).apply {
+                value = settings.getString(App.OVERRIDE_PROXY_TYPE, null) ?: "http"
+                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+                    settings.putString(App.OVERRIDE_PROXY_TYPE, newValue as String)
+                    true
+                }
+            }
+
             prefProxyHost = findPreference("proxy_host") as EditTextPreference
             val proxyHost = settings.getString(App.OVERRIDE_PROXY_HOST, App.OVERRIDE_PROXY_HOST_DEFAULT)
             prefProxyHost.text = proxyHost

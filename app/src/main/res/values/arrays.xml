@@ -5,4 +5,12 @@
         <item>light</item>
         <item>dark</item>
     </string-array>
+    <string-array name="app_settings_override_proxy_type_entries" translatable="false">
+        <item>HTTP</item>
+        <item>SOCKS</item>
+    </string-array>
+    <string-array name="app_settings_override_proxy_type_values" translatable="false">
+        <item>http</item>
+        <item>socks</item>
+    </string-array>
 </resources>

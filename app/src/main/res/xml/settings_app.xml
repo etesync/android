@@ -52,6 +52,15 @@
             android:summaryOn="@string/app_settings_override_proxy_on"
             android:summaryOff="@string/app_settings_override_proxy_off"/>
 
+        <ListPreference
+            android:key="proxy_type"
+            android:dependency="override_proxy"
+            android:title="@string/app_settings_override_proxy_type"
+            android:entries="@array/app_settings_override_proxy_type_entries"
+            android:entryValues="@array/app_settings_override_proxy_type_values"
+            android:persistent="false"
+            android:summary="%s"/>
+
         <EditTextPreference
             android:key="proxy_host"
             android:dependency="override_proxy"
