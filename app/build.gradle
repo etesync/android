@@ -21,8 +21,8 @@ android {
         minSdk 24
         targetSdk 36
 
-        versionCode 20801
-        versionName "2.8.1"
+        versionCode 20900
+        versionName "2.9.0"
 
         buildConfigField "boolean", "customCerts", "true"
     }

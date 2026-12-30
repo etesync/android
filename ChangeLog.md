@@ -1,6 +1,23 @@
 # Changelog
 *NOTE:* may be removed in the future in favor of the fastlane changelog.
 
+## Version 2.9.0
+* Requires Android 7.0 or newer.
+* Add dark mode.
+* Support SOCKS proxies, and mention the proxy setting when logging in fails.
+* Pull down on the account screen to sync.
+* Sync right after importing, and right after an account is added.
+* Let calendar apps offer event colors, and keep the colors set on events.
+* Use the system's time zone database for events.
+* Ask for the password twice when signing up, and keep what was typed on the login and signup screens when they're recreated.
+* Report when the server can't be reached repeatedly.
+* Notify about missing permissions only once.
+* Upload changes to contact group memberships right away.
+* Fix crashes when removing an account.
+* Update the LineageOS check.
+* Screen readers: read the FAQ's toolbar before the page.
+* Move to synctools, the successor of the calendar and contacts libraries, and update the other dependencies. Data stored by older versions is kept as is, and isn't uploaded again.
+
 ## Version 2.8.1
 * Show more informative error messages when server requests fail.
 
