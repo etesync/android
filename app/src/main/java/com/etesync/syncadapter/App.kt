@@ -106,6 +106,9 @@ class App : Application() {
         if (!BuildConfig.DEBUG) {
             // The following line triggers the initialization of ACRA
             ACRA.init(this, AcraConfiguration.getConfig(this))
+            // in its own process ACRA's error reporter is a proxy stub, which R8 casts to ErrorReporterImpl
+            if (ACRA.isACRASenderServiceProcess())
+                return
             val pm = base.packageManager
             val installedFrom = pm.getInstallerPackageName(BuildConfig.APPLICATION_ID)
             ACRA.getErrorReporter().putCustomData("installedFrom", installedFrom);
