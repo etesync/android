@@ -29,9 +29,6 @@ android {
 
     buildTypes {
         debug {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
-
             /*
              * To override the server's url (for example when developing),
              * create file gradle.properties in ~/.gradle/ with this content:
