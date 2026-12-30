@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.fragment.app.DialogFragment
 import com.etesync.syncadapter.resource.TASK_PROVIDERS
+import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.ui.etebase.NewAccountWizardActivity
@@ -46,6 +47,8 @@ class CreateAccountFragment : DialogFragment() {
         val activity = requireActivity()
         val account = createAccount(requireContext(), config.userName, config)
         if (account != null) {
+            // the system schedules the first syncs on its own, but may leave some queued for a while
+            requestSync(requireContext().applicationContext, account)
             activity.setResult(Activity.RESULT_OK)
             startActivity(NewAccountWizardActivity.newIntent(requireContext(), account))
             activity.finish()
