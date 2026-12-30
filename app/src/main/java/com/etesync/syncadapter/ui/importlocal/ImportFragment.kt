@@ -11,10 +11,9 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.commit
-import at.bitfire.ical4android.*
-import at.bitfire.vcard4android.BatchOperation
-import at.bitfire.vcard4android.Contact
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.contacts.ContactsBatchOperation
+import at.bitfire.synctools.exception.InvalidICalendarException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.Constants.*
 import com.etesync.syncadapter.R
@@ -193,7 +192,7 @@ class ImportFragment : DialogFragment() {
                 val importReader = InputStreamReader(inputStream)
 
                 if (enumType == CollectionInfo.Type.CALENDAR) {
-                    val events = Event.eventsFromReader(importReader, null)
+                    val events = ItemParsing.parseEvents(importReader.readText())
                     importReader.close()
 
                     if (events.isEmpty()) {
@@ -214,12 +213,12 @@ class ImportFragment : DialogFragment() {
 
                     val localCalendar: LocalCalendar?
                     try {
-                        localCalendar = LocalCalendar.findByName(account, provider, LocalCalendar.Factory, uid)
+                        localCalendar = LocalCalendar.findByName(account, provider, uid)
                         if (localCalendar == null) {
                             result.e = FileNotFoundException("Failed to load local resource.")
                             return result
                         }
-                    } catch (e: CalendarStorageException) {
+                    } catch (e: LocalStorageException) {
                         Logger.log.info("Fail" + e.localizedMessage)
                         result.e = e
                         return result
@@ -231,23 +230,22 @@ class ImportFragment : DialogFragment() {
 
                     for (event in events) {
                         try {
-                            var localEvent = localCalendar.findByUid(event.uid!!)
+                            val localEvent = localCalendar.findByUid(event.uid!!)
                             if (localEvent != null) {
-                                localEvent.updateAsDirty(event)
+                                localCalendar.update(localEvent, event, localEvent.fileName, localEvent.eTag, asDirty = true)
                                 result.updated++
                             } else {
-                                localEvent = LocalEvent(localCalendar, event, event.uid, null)
-                                localEvent.addAsDirty()
+                                localCalendar.add(event, event.uid, null, asDirty = true)
                                 result.added++
                             }
-                        } catch (e: CalendarStorageException) {
+                        } catch (e: LocalStorageException) {
                             e.printStackTrace()
                         }
 
                         entryProcessed()
                     }
                 } else if (enumType == CollectionInfo.Type.TASKS) {
-                    val tasks = Task.tasksFromReader(importReader)
+                    val tasks = ItemParsing.parseTasks(importReader.readText())
                     importReader.close()
 
                     if (tasks.isEmpty()) {
@@ -266,14 +264,14 @@ class ImportFragment : DialogFragment() {
                                     result.e = Exception("Failed to acquire tasks content provider.")
                                     null
                                 } else {
-                                    TaskProvider.acquire(context, it)
+                                    TaskProviderClient.acquire(context, it)
                                 }
                             }
 
                     provider?.let {
                         val localTaskList: LocalTaskList?
                         try {
-                            localTaskList = LocalTaskList.findByName(account, it, LocalTaskList.Factory, uid)
+                            localTaskList = LocalTaskList.findByName(account, it, uid)
                             if (localTaskList == null) {
                                 result.e = FileNotFoundException("Failed to load local resource.")
                                 return result
@@ -286,16 +284,15 @@ class ImportFragment : DialogFragment() {
 
                         for (task in tasks) {
                             try {
-                                var localTask = localTaskList.findByUid(task.uid!!)
+                                val localTask = localTaskList.findByUid(task.uid!!)
                                 if (localTask != null) {
-                                    localTask.updateAsDirty(task)
+                                    localTaskList.update(localTask, task, localTask.fileName, localTask.eTag, asDirty = true)
                                     result.updated++
                                 } else {
-                                    localTask = LocalTask(localTaskList, task, task.uid, null)
-                                    localTask.addAsDirty()
+                                    localTaskList.add(task, task.uid, null, asDirty = true)
                                     result.added++
                                 }
-                            } catch (e: CalendarStorageException) {
+                            } catch (e: LocalStorageException) {
                                 e.printStackTrace()
                             }
 
@@ -305,7 +302,7 @@ class ImportFragment : DialogFragment() {
                 } else if (enumType == CollectionInfo.Type.ADDRESS_BOOK) {
                     val uidToLocalId = HashMap<String?, Long>()
                     val downloader = ContactsSyncManager.ResourceDownloader(context)
-                    val contacts = Contact.fromReader(importReader, false, downloader)
+                    val contacts = ItemParsing.parseContacts(importReader, downloader)
 
                     if (contacts.isEmpty()) {
                         Logger.log.warning("Empty/invalid file.")
@@ -347,12 +344,12 @@ class ImportFragment : DialogFragment() {
                             uidToLocalId[contact.uid] = localContact.id!!
 
                             // Apply categories
-                            val batch = BatchOperation(localAddressBook.provider!!)
+                            val batch = ContactsBatchOperation(localAddressBook.client)
                             for (category in contact.categories) {
                                 localContact.addToGroup(batch, localAddressBook.findOrCreateGroup(category))
                             }
                             batch.commit()
-                        } catch (e: ContactsStorageException) {
+                        } catch (e: LocalStorageException) {
                             e.printStackTrace()
                         }
 
@@ -376,7 +373,7 @@ class ImportFragment : DialogFragment() {
                                 localGroup.createAsDirty(memberIds)
                                 result.added++
                             }
-                        } catch (e: ContactsStorageException) {
+                        } catch (e: LocalStorageException) {
                             e.printStackTrace()
                         }
 
@@ -390,13 +387,13 @@ class ImportFragment : DialogFragment() {
             } catch (e: FileNotFoundException) {
                 result.e = e
                 return result
-            } catch (e: InvalidCalendarException) {
+            } catch (e: InvalidICalendarException) {
                 result.e = e
                 return result
             } catch (e: IOException) {
                 result.e = e
                 return result
-            } catch (e: ContactsStorageException) {
+            } catch (e: LocalStorageException) {
                 result.e = e
                 return result
             }

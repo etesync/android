@@ -17,7 +17,7 @@ import android.content.Context
 import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.fragment.app.DialogFragment
-import at.bitfire.ical4android.TaskProvider.Companion.TASK_PROVIDERS
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.ui.etebase.NewAccountWizardActivity

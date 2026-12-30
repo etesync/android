@@ -25,8 +25,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import at.bitfire.ical4android.TaskProvider.ProviderName
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.TaskProvider.ProviderName
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.journalmanager.Exceptions.HttpException
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.Constants.KEY_ACCOUNT
@@ -189,7 +189,7 @@ class DebugInfoActivity : BaseActivity(), LoaderManager.LoaderCallbacks<String> 
                 try {
                     val addressBook = LocalAddressBook(context, acct, null)
                     report.append("Address book account: ").append(acct.name).append("\n" + "  Main account: ").append(addressBook.mainAccount).append("\n" + "  URL: ").append(addressBook.url).append("\n" + "  Sync automatically: ").append(ContentResolver.getSyncAutomatically(acct, ContactsContract.AUTHORITY)).append("\n")
-                } catch (e: ContactsStorageException) {
+                } catch (e: LocalStorageException) {
                     report.append(acct).append(" is invalid: ").append(e.message).append("\n")
                 }
 

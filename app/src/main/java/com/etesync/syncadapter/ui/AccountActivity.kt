@@ -30,8 +30,8 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.observe
-import at.bitfire.ical4android.TaskProvider.Companion.TASK_PROVIDERS
-import at.bitfire.vcard4android.ContactsStorageException
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etebase.client.CollectionAccessLevel
 import com.etebase.client.CollectionManager
 import com.etebase.client.Utils
@@ -475,7 +475,7 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
                                 try {
                                     if (account == addressBook.mainAccount)
                                         info.carddav!!.refreshing = info.carddav!!.refreshing or ContentResolver.isSyncActive(addrBookAccount, ContactsContract.AUTHORITY)
-                                } catch (e: ContactsStorageException) {
+                                } catch (e: LocalStorageException) {
                                 }
 
                             }
@@ -512,7 +512,7 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
                 try {
                     if (account == addressBook.mainAccount)
                         info.carddav!!.refreshing = info.carddav!!.refreshing or ContentResolver.isSyncActive(addrBookAccount, ContactsContract.AUTHORITY)
-                } catch (e: ContactsStorageException) {
+                } catch (e: LocalStorageException) {
                 }
 
             }

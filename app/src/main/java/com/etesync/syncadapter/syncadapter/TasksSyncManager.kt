@@ -12,7 +12,7 @@ import android.accounts.Account
 import android.content.Context
 import android.content.SyncResult
 import android.os.Bundle
-import at.bitfire.ical4android.Task
+import at.bitfire.synctools.icalendar.AssociatedTasks
 import com.etebase.client.Item
 import com.etesync.syncadapter.AccountSettings
 import com.etesync.syncadapter.Constants
@@ -24,7 +24,8 @@ import com.etesync.journalmanager.model.SyncEntry
 import com.etesync.syncadapter.resource.LocalTask
 import com.etesync.syncadapter.resource.LocalTaskList
 import okhttp3.HttpUrl
-import java.io.StringReader
+import com.etesync.syncadapter.resource.ItemParsing
+import com.etesync.syncadapter.resource.uid
 
 /**
  * Synchronization manager for CalDAV collections; handles tasks (VTODO)
@@ -59,6 +60,8 @@ class TasksSyncManager(
         if (!super.prepare())
             return false
 
+        localTaskList().migrateLegacyData()
+
         if (isLegacy) {
             journal = JournalEntryManager(httpClient.okHttpClient, remote, localTaskList().url!!)
         }
@@ -71,22 +74,23 @@ class TasksSyncManager(
         return localCollection as LocalTaskList
     }
 
+    private fun parseFirstTask(ics: String): AssociatedTasks? {
+        val tasks = ItemParsing.parseTasks(ics)
+        if (tasks.isEmpty()) {
+            Logger.log.warning("Received VCard without data, ignoring")
+            return null
+        } else if (tasks.size > 1) {
+            Logger.log.warning("Received multiple VCALs, using first one")
+        }
+        return tasks[0]
+    }
+
     override fun processItem(item: Item) {
         val local = localCollection!!.findByFilename(item.uid)
 
         if (!item.isDeleted) {
-            val inputReader = StringReader(String(item.content))
-
-            val tasks = Task.tasksFromReader(inputReader)
-            if (tasks.size == 0) {
-                Logger.log.warning("Received VCard without data, ignoring")
-                return
-            } else if (tasks.size > 1) {
-                Logger.log.warning("Received multiple VCALs, using first one")
-            }
-
-            val task = tasks[0]
-            processTask(item, task, local)
+            val task = parseFirstTask(String(item.content)) ?: return
+            processTask(task, local, item.uid, item.etag)
         } else {
             if (local != null) {
                 Logger.log.info("Removing local record #" + local.id + " which has been deleted on the server")
@@ -98,64 +102,31 @@ class TasksSyncManager(
     }
 
     override fun processSyncEntryImpl(cEntry: SyncEntry) {
-        val inputReader = StringReader(cEntry.content)
-
-        val tasks = Task.tasksFromReader(inputReader)
-        if (tasks.size == 0) {
-            Logger.log.warning("Received VCard without data, ignoring")
-            return
-        } else if (tasks.size > 1) {
-            Logger.log.warning("Received multiple VCALs, using first one")
-        }
-
-        val event = tasks[0]
-        val local = localCollection!!.findByUid(event.uid!!)
+        val task = parseFirstTask(cEntry.content) ?: return
+        val uid = task.uid
+        val local = uid?.let { localCollection!!.findByUid(it) }
 
         if (cEntry.isAction(SyncEntry.Actions.ADD) || cEntry.isAction(SyncEntry.Actions.CHANGE)) {
-            legacyProcessTask(event, local)
+            processTask(task, local, uid, uid)
         } else {
             if (local != null) {
                 Logger.log.info("Removing local record #" + local.id + " which has been deleted on the server")
                 local.delete()
             } else {
-                Logger.log.warning("Tried deleting a non-existent record: " + event.uid)
+                Logger.log.warning("Tried deleting a non-existent record: $uid")
             }
         }
     }
 
-    private fun processTask(item: Item, newData: Task, _localTask: LocalTask?): LocalTask {
-        var localTask = _localTask
-        // delete local Task, if it exists
+    private fun processTask(newData: AssociatedTasks, localTask: LocalTask?, fileName: String?, eTag: String?) {
         if (localTask != null) {
-            Logger.log.info("Updating " + item.uid + " in local calendar")
-            localTask.eTag = item.etag
-            localTask.update(newData)
+            Logger.log.info("Updating $fileName in local task list")
+            localTaskList().update(localTask, newData, fileName, eTag)
             syncResult.stats.numUpdates++
         } else {
-            Logger.log.info("Adding " + item.uid + " to local calendar")
-            localTask = LocalTask(localTaskList(), newData, item.uid, item.etag)
-            localTask.add()
+            Logger.log.info("Adding $fileName to local task list")
+            localTaskList().add(newData, fileName, eTag)
             syncResult.stats.numInserts++
         }
-
-        return localTask
-    }
-
-    private fun legacyProcessTask(newData: Task, _localTask: LocalTask?): LocalTask {
-        var localTask = _localTask
-        // delete local Task, if it exists
-        if (localTask != null) {
-            Logger.log.info("Updating " + newData.uid + " in local calendar")
-            localTask.eTag = newData.uid
-            localTask.update(newData)
-            syncResult.stats.numUpdates++
-        } else {
-            Logger.log.info("Adding " + newData.uid + " to local calendar")
-            localTask = LocalTask(localTaskList(), newData, newData.uid, newData.uid)
-            localTask.add()
-            syncResult.stats.numInserts++
-        }
-
-        return localTask
     }
 }

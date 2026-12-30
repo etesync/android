@@ -17,8 +17,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import at.bitfire.vcard4android.ContactsStorageException
-import at.bitfire.vcard4android.GroupMethod
+import at.bitfire.synctools.storage.LocalStorageException
+import at.bitfire.synctools.vcard.GroupMethod
 import com.etesync.journalmanager.Crypto
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.utils.Base64
@@ -189,7 +189,7 @@ constructor(internal val context: Context, internal val account: Account) {
 
     }
 
-    @Throws(ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     private fun updateInner(fromVersion: Int) {
         if (fromVersion < 2) {
         }

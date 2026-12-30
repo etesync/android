@@ -10,29 +10,32 @@ package com.etesync.syncadapter.resource
 
 import android.accounts.Account
 import android.content.ContentProviderClient
-import android.content.ContentUris
 import android.content.ContentValues
-import android.net.Uri
-import android.os.RemoteException
 import android.provider.CalendarContract
-import android.provider.CalendarContract.*
-import at.bitfire.ical4android.*
-import at.bitfire.ical4android.util.DateUtils
-import at.bitfire.ical4android.util.MiscUtils.asSyncAdapter
+import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Events
+import android.provider.CalendarContract.Reminders
+import androidx.core.content.contentValuesOf
+import at.bitfire.synctools.icalendar.AssociatedEvents
+import at.bitfire.synctools.icalendar.timezoneDefToTzId
+import at.bitfire.synctools.mapping.calendar.AndroidEventBuilder
+import at.bitfire.synctools.storage.LocalStorageClient
+import at.bitfire.synctools.storage.calendar.AndroidCalendar
+import at.bitfire.synctools.storage.calendar.AndroidCalendarProvider
+import at.bitfire.synctools.storage.calendar.AndroidRecurringCalendar
+import at.bitfire.synctools.storage.calendar.EventAndExceptions
 import com.etebase.client.CollectionAccessLevel
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.JournalEntity
-import com.etesync.syncadapter.resource.LocalEvent.Companion.COLUMN_UID
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.apache.commons.lang3.StringUtils
-import java.util.*
-import java.util.logging.Level
+import java.time.ZoneId
 
-class LocalCalendar private constructor(
-        account: Account,
-        provider: ContentProviderClient,
-        id: Long
-): AndroidCalendar<LocalEvent>(account, provider, LocalEvent.Factory, id), LocalCollection<LocalEvent> {
+class LocalCalendar(
+        val androidCalendar: AndroidCalendar
+): LocalCollection<LocalEvent> {
 
     companion object {
         val defaultColor = -0x743cb6     // light green 500 - should be "8BC349"?
@@ -51,40 +54,28 @@ class LocalCalendar private constructor(
             }
         }
 
-        val COLUMN_CTAG = Calendars.CAL_SYNC1
+        fun calendarProvider(account: Account, provider: ContentProviderClient) =
+                AndroidCalendarProvider(account, LocalStorageClient(provider))
 
-        fun create(account: Account, provider: ContentProviderClient, journalEntity: JournalEntity): Uri {
-            val values = valuesFromCollectionInfo(journalEntity, true)
+        fun create(account: Account, provider: ContentProviderClient, journalEntity: JournalEntity): Long =
+                calendarProvider(account, provider).createCalendar(newCalendarValues(account, valuesFromCollectionInfo(journalEntity, true)))
 
-            // ACCOUNT_NAME and ACCOUNT_TYPE are required (see docs)! If it's missing, other apps will crash.
-            values.put(Calendars.ACCOUNT_NAME, account.name)
-            values.put(Calendars.ACCOUNT_TYPE, account.type)
+        fun create(account: Account, provider: ContentProviderClient, cachedCollection: CachedCollection): Long =
+                calendarProvider(account, provider).createCalendar(newCalendarValues(account, valuesFromCachedCollection(cachedCollection, true)))
+
+        private fun newCalendarValues(account: Account, values: ContentValues): ContentValues {
             values.put(Calendars.OWNER_ACCOUNT, account.name)
-
             // flag as visible & synchronizable at creation, might be changed by user at any time
             values.put(Calendars.VISIBLE, 1)
             values.put(Calendars.SYNC_EVENTS, 1)
-
-            return AndroidCalendar.create(account, provider, values)
+            return values
         }
 
-        fun create(account: Account, provider: ContentProviderClient, cachedCollection: CachedCollection): Uri {
-            val values = valuesFromCachedCollection(cachedCollection, true)
+        fun find(account: Account, provider: ContentProviderClient, where: String? = null, whereArgs: Array<String>? = null): List<LocalCalendar> =
+                calendarProvider(account, provider).findCalendars(where, whereArgs).map { LocalCalendar(it) }
 
-            // ACCOUNT_NAME and ACCOUNT_TYPE are required (see docs)! If it's missing, other apps will crash.
-            values.put(Calendars.ACCOUNT_NAME, account.name)
-            values.put(Calendars.ACCOUNT_TYPE, account.type)
-            values.put(Calendars.OWNER_ACCOUNT, account.name)
-
-            // flag as visible & synchronizable at creation, might be changed by user at any time
-            values.put(Calendars.VISIBLE, 1)
-            values.put(Calendars.SYNC_EVENTS, 1)
-
-            return AndroidCalendar.create(account, provider, values)
-        }
-
-        fun findByName(account: Account, provider: ContentProviderClient, factory: Factory, name: String): LocalCalendar?
-            = AndroidCalendar.find(account, provider, factory, Calendars.NAME + "==?", arrayOf(name)).firstOrNull()
+        fun findByName(account: Account, provider: ContentProviderClient, name: String): LocalCalendar? =
+                find(account, provider, "${Calendars.NAME}=?", arrayOf(name)).firstOrNull()
 
         private fun valuesFromCollectionInfo(journalEntity: JournalEntity, withColor: Boolean): ContentValues {
             val info = journalEntity.info
@@ -104,14 +95,11 @@ class LocalCalendar private constructor(
             }
 
             info.timeZone?.let { tzData ->
-                try {
-                    val timeZone = DateUtils.parseVTimeZone(tzData)
-                    timeZone?.timeZoneId?.let { tzId ->
-                        values.put(Calendars.CALENDAR_TIME_ZONE, DateUtils.findAndroidTimezoneID(tzId.value))
-                    }
-                } catch(e: IllegalArgumentException) {
-                    Logger.log.log(Level.WARNING, "Couldn't parse calendar default time zone", e)
-                }
+                val tzId = timezoneDefToTzId(tzData)
+                if (tzId != null && tzId in ZoneId.getAvailableZoneIds())
+                    values.put(Calendars.CALENDAR_TIME_ZONE, tzId)
+                else
+                    Logger.log.warning("Ignoring unknown calendar default time zone $tzId")
             }
             values.put(Calendars.ALLOWED_REMINDERS, Reminders.METHOD_ALERT)
             values.put(Calendars.ALLOWED_AVAILABILITY, StringUtils.join(intArrayOf(Reminders.AVAILABILITY_TENTATIVE, Reminders.AVAILABILITY_FREE, Reminders.AVAILABILITY_BUSY), ","))
@@ -144,161 +132,99 @@ class LocalCalendar private constructor(
         }
     }
 
+    val recurringCalendar = AndroidRecurringCalendar(androidCalendar)
+
+    val account: Account
+        get() = androidCalendar.account
+
+    val id: Long
+        get() = androidCalendar.id
+
+    val name: String?
+        get() = androidCalendar.name
+
+    val displayName: String?
+        get() = androidCalendar.displayName
+
     override val url: String?
         get() = name
 
     fun update(journalEntity: JournalEntity, updateColor: Boolean) =
-            update(valuesFromCollectionInfo(journalEntity, updateColor))
+            androidCalendar.update(valuesFromCollectionInfo(journalEntity, updateColor))
 
     fun update(cachedCollection: CachedCollection, updateColor: Boolean) =
-            update(valuesFromCachedCollection(cachedCollection, updateColor))
+            androidCalendar.update(valuesFromCachedCollection(cachedCollection, updateColor))
 
+    fun delete() = androidCalendar.delete()
+
+
+    private fun queryEvents(where: String?, whereArgs: Array<String>?): List<LocalEvent> = runBlocking {
+        recurringCalendar.queryEventsAndExceptions(where, whereArgs).toList()
+    }.map { LocalEvent(this, it) }
 
     override fun findDeleted() =
-            queryEvents("${Events.DELETED}!=0 AND ${Events.ORIGINAL_ID} IS NULL", null)
+            queryEvents("${Events.DELETED}!=0", null)
 
     override fun findDirty(limit: Int?): List<LocalEvent> {
-        val dirty = LinkedList<LocalEvent>()
-        val sortOrder = if (limit != null) "${Events._ID} ASC LIMIT $limit" else null
-
-        // get dirty events which are required to have an increased SEQUENCE value
-        for (localEvent in queryEvents("${Events.DIRTY}!=0 AND ${Events.DELETED}==0 AND ${Events.ORIGINAL_ID} IS NULL", null, sortOrder)) {
-            val event = localEvent.event!!
-            val sequence = event.sequence
-            if (event.sequence == null)      // sequence has not been assigned yet (i.e. this event was just locally created)
-                event.sequence = 0
-            else if (localEvent.weAreOrganizer)
-                event.sequence = sequence!! + 1
-            dirty += localEvent
+        val ids = mutableListOf<Long>()
+        androidCalendar.iterateEventRows(arrayOf(Events._ID),
+                "${Events.DIRTY}!=0 AND ${Events.DELETED}==0 AND ${Events.ORIGINAL_ID} IS NULL", null) { row ->
+            if (limit == null || ids.size < limit)
+                ids += row.getAsLong(Events._ID)
         }
-
-        return dirty
+        return ids.sorted().mapNotNull { id ->
+            runBlocking { recurringCalendar.getById(id) }?.let { LocalEvent(this, it) }
+        }.onEach { it.increaseSequence() }
     }
 
-    override fun findWithoutFileName(): List<LocalEvent>
-            = queryEvents(Events._SYNC_ID + " IS NULL AND " + Events.ORIGINAL_ID + " IS NULL", null)
+    override fun findWithoutFileName(): List<LocalEvent> =
+            queryEvents("${Events._SYNC_ID} IS NULL", null)
 
-    override fun findAll(): List<LocalEvent>
-            = queryEvents(null, null)
+    override fun findAll(): List<LocalEvent> =
+            queryEvents(null, null)
 
-    override fun findByUid(uid: String): LocalEvent?
-        = queryEvents(COLUMN_UID + " =? ", arrayOf(uid)).firstOrNull()
+    override fun findByUid(uid: String): LocalEvent? =
+            queryEvents("${LocalEvent.COLUMN_UID}=?", arrayOf(uid)).firstOrNull()
 
-    override fun findByFilename(filename: String): LocalEvent?
-        = queryEvents(Events._SYNC_ID + " =? ", arrayOf(filename)).firstOrNull()
+    override fun findByFilename(filename: String): LocalEvent? =
+            queryEvents("${Events._SYNC_ID}=?", arrayOf(filename)).firstOrNull()
 
     fun processDirtyExceptions() {
-        // process deleted exceptions
-        Logger.log.info("Processing deleted exceptions")
-        try {
-            val cursor = provider.query(
-                    Events.CONTENT_URI.asSyncAdapter(account),
-                    arrayOf(Events._ID, Events.ORIGINAL_ID, LocalEvent.COLUMN_SEQUENCE),
-                    Events.DELETED + "!=0 AND " + Events.ORIGINAL_ID + " IS NOT NULL", null, null)
-            while (cursor != null && cursor.moveToNext()) {
-                Logger.log.fine("Found deleted exception, removing; then re-schuling original event")
-                val id = cursor.getLong(0)
-                // can't be null (by definition)
-                val originalID = cursor.getLong(1)     // can't be null (by query)
-
-                // get original event's SEQUENCE
-                val cursor2 = provider.query(
-                        ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account),
-                        arrayOf(LocalEvent.COLUMN_SEQUENCE), null, null, null)
-                val originalSequence = if (cursor2 == null || cursor2.isNull(0)) 0 else cursor2.getInt(0)
-
-                cursor2!!.close()
-                val batch = BatchOperation(provider)
-                // re-schedule original event and set it to DIRTY
-                batch.enqueue(
-                        BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account))
-                                .withValue(LocalEvent.COLUMN_SEQUENCE, originalSequence + 1)
-                                .withValue(Events.DIRTY, 1)
-                )
-                // remove exception
-                batch.enqueue(
-                        BatchOperation.CpoBuilder.newDelete(ContentUris.withAppendedId(Events.CONTENT_URI, id).asSyncAdapter(account))
-                )
-                batch.commit()
-            }
-            cursor!!.close()
-        } catch (e: RemoteException) {
-            throw CalendarStorageException("Couldn't process locally modified exception", e)
-        }
-
-        // process dirty exceptions
-        Logger.log.info("Processing dirty exceptions")
-        try {
-            val cursor = provider.query(
-                    Events.CONTENT_URI.asSyncAdapter(account),
-                    arrayOf(Events._ID, Events.ORIGINAL_ID, LocalEvent.COLUMN_SEQUENCE),
-                    Events.DIRTY + "!=0 AND " + Events.ORIGINAL_ID + " IS NOT NULL", null, null)
-            while (cursor != null && cursor.moveToNext()) {
-                Logger.log.fine("Found dirty exception, increasing SEQUENCE to re-schedule")
-                val id = cursor.getLong(0)
-                // can't be null (by definition)
-                val originalID = cursor.getLong(1)     // can't be null (by query)
-                val sequence = if (cursor.isNull(2)) 0 else cursor.getInt(2)
-
-                val batch = BatchOperation(provider)
-                // original event to DIRTY
-                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account))
-                                .withValue(Events.DIRTY, 1)
-                )
-                // increase SEQUENCE and set DIRTY to 0
-                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, id).asSyncAdapter(account))
-                                .withValue(LocalEvent.COLUMN_SEQUENCE, sequence + 1)
-                                .withValue(Events.DIRTY, 0)
-                )
-                batch.commit()
-            }
-            cursor!!.close()
-        } catch (e: RemoteException) {
-            throw CalendarStorageException("Couldn't process locally modified exception", e)
-        }
-
+        recurringCalendar.processDeletedExceptions()
+        recurringCalendar.processDirtyExceptions()
     }
 
-    override fun count(): Long {
-        try {
-            val cursor = provider.query(
-                    Events.CONTENT_URI.asSyncAdapter(account), null,
-                    Events.CALENDAR_ID + "=?", arrayOf(id.toString()), null)
-            try {
-                return cursor?.count?.toLong()!!
-            } finally {
-                cursor?.close()
-            }
-        } catch (e: RemoteException) {
-            throw CalendarStorageException("Couldn't query calendar events", e)
-        }
-
-    }
-
+    override fun count(): Long =
+            androidCalendar.countEvents(null, null).toLong()
 
     /** Fix all of the etags of all of the non-dirty events to be non-null.
      * Currently set to all ones..  */
-    @Throws(CalendarStorageException::class)
     fun fixEtags() {
         val newEtag = "1111111111111111111111111111111111111111111111111111111111111111"
-        val where = Events.CALENDAR_ID + "=? AND " + Events.DIRTY + "=0 AND " + LocalEvent.COLUMN_ETAG + " IS NULL"
-        val whereArgs = arrayOf(id.toString())
-
-        val values = ContentValues(1)
-        values.put(LocalEvent.COLUMN_ETAG, newEtag)
-        try {
-            val fixed = provider.update(Events.CONTENT_URI.asSyncAdapter(account),
-                    values, where, whereArgs)
-            Logger.log.info("Fixed entries: " + fixed.toString())
-        } catch (e: RemoteException) {
-            throw CalendarStorageException("Couldn't fix etags", e)
-        }
-
+        val fixed = androidCalendar.updateEventRows(contentValuesOf(LocalEvent.COLUMN_ETAG to newEtag),
+                "${Events.DIRTY}=0 AND ${LocalEvent.COLUMN_ETAG} IS NULL", null)
+        Logger.log.info("Fixed entries: $fixed")
     }
 
-    object Factory: AndroidCalendarFactory<LocalCalendar> {
 
-        override fun newInstance(account: Account, provider: ContentProviderClient, id: Long) =
-                LocalCalendar(account, provider, id)
+    /** Adds an event that was downloaded or imported; imported events are added as dirty, so that they're uploaded. */
+    fun add(events: AssociatedEvents, fileName: String?, eTag: String?, asDirty: Boolean = false): Long =
+            recurringCalendar.addEventAndExceptions(build(events, fileName, eTag, asDirty))
+
+    fun update(local: LocalEvent, events: AssociatedEvents, fileName: String?, eTag: String?, asDirty: Boolean = false) =
+            local.update(build(events, fileName, eTag, asDirty))
+
+    private fun build(events: AssociatedEvents, fileName: String?, eTag: String?, asDirty: Boolean): EventAndExceptions {
+        val built = AndroidEventBuilder(androidCalendar, fileName, eTag, null, 0).build(events)
+        for (entity in listOf(built.main) + built.exceptions) {
+            if (asDirty)
+                entity.entityValues.put(Events.DIRTY, 1)
+            // the calendar only allows alert reminders
+            for (row in entity.subValues)
+                if (row.uri == Reminders.CONTENT_URI && row.values.getAsInteger(Reminders.METHOD) == Reminders.METHOD_EMAIL)
+                    row.values.put(Reminders.METHOD, Reminders.METHOD_ALERT)
+        }
+        return built
     }
 }
+

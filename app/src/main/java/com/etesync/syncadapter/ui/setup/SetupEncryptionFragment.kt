@@ -19,7 +19,7 @@ import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
-import at.bitfire.ical4android.TaskProvider.Companion.TASK_PROVIDERS
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
 import com.etesync.journalmanager.Crypto
 import com.etesync.journalmanager.Exceptions
 import com.etesync.syncadapter.*

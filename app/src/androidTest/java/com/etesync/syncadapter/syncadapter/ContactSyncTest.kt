@@ -2,16 +2,19 @@ package com.etesync.syncadapter.syncadapter
 
 import android.content.ContentUris
 import android.content.ContentValues
+import android.os.Parcel
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.Groups
 import android.provider.ContactsContract.RawContacts
-import at.bitfire.vcard4android.Contact
+import at.bitfire.synctools.mapping.contacts.Contact
 import com.etebase.client.Collection
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.Constants
+import com.etesync.syncadapter.resource.ItemParsing
 import com.etesync.syncadapter.resource.LocalAddressBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,9 +32,9 @@ class ContactSyncTest : SyncTestBase() {
         N:$name;;;;
         TEL;TYPE=CELL:+1 555 0100
         EMAIL;TYPE=HOME:first@example.com
-        $extra
+        EXTRA
         END:VCARD
-    """.trimIndent().replace(Regex("\n\\s*\n"), "\n").replace("\n", "\r\n")
+    """.trimIndent().replace("EXTRA", extra.trimIndent()).replace(Regex("\n\\s*\n"), "\n").replace("\n", "\r\n")
 
     private fun groupVcard(uid: String, name: String, members: List<String>) = (listOf(
             "BEGIN:VCARD", "VERSION:4.0", "UID:$uid", "KIND:group", "FN:$name"
@@ -55,7 +58,7 @@ class ContactSyncTest : SyncTestBase() {
 
     private fun remoteContacts(collection: Collection): Map<String, Contact> =
             otherDevice.items(collection).mapValues { (_, item) ->
-                Contact.fromReader(StringReader(item.contentString), false, null).single()
+                ItemParsing.parseContacts(item.contentString).single()
             }
 
     private fun createRemoteAddressBook(): Collection =
@@ -175,7 +178,7 @@ class ContactSyncTest : SyncTestBase() {
         // the unknown properties row is replaced on update, not added to
         val unknownRows = context.contentResolver.query(Data.CONTENT_URI, arrayOf(Data._ID),
                 "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
-                arrayOf(contactId.toString(), "x.syncadapter/unknown-properties"), null)!!.use { it.count }
+                arrayOf(contactId.toString(), "x.davdroid/unknown-properties"), null)!!.use { it.count }
         assertEquals(1, unknownRows)
     }
 
@@ -204,4 +207,99 @@ class ContactSyncTest : SyncTestBase() {
         assertEquals(setOf(group.id!!), groupIdsOf(localContactId(contactUid)))
         assertEquals(etagsBefore, otherDevice.items(addressBook).mapValues { it.value.etag })
     }
+
+    @Test
+    fun remoteUpdateKeepsGroupMemberships() {
+        val addressBook = createRemoteAddressBook()
+        val contactUid = UUID.randomUUID().toString()
+        val groupUid = UUID.randomUUID().toString()
+        otherDevice.add(addressBook, contactUid, vcard(contactUid, "Grouped Person"))
+        otherDevice.add(addressBook, groupUid, groupVcard(groupUid, "Team", listOf(contactUid)))
+        syncContacts()
+        val groupId = localAddressBook().findAllGroups().single().id!!
+        assertEquals(setOf(groupId), groupIdsOf(localContactId(contactUid)))
+
+        otherDevice.update(addressBook, contactUid, vcard(contactUid, "Renamed Person"))
+        syncContacts()
+
+        assertEquals("Renamed Person", localContacts().getValue(contactUid).displayName)
+        assertEquals(setOf(groupId), groupIdsOf(localContactId(contactUid)))
+
+        // and nothing is uploaded because of it
+        val etags = otherDevice.items(addressBook).mapValues { it.value.etag }
+        syncContacts()
+        assertEquals(etags, otherDevice.items(addressBook).mapValues { it.value.etag })
+        assertEquals(setOf(contactUid), remoteContacts(addressBook).getValue(groupUid).members)
+    }
+
+    /** What app versions before synctools stored has to keep working after an update, without uploading anything. */
+    @Test
+    fun dataOfOlderAppVersionsIsKept() {
+        val addressBook = createRemoteAddressBook()
+        val contactUid = UUID.randomUUID().toString()
+        val groupUid = UUID.randomUUID().toString()
+        otherDevice.add(addressBook, contactUid, vcard(contactUid, "Old Person", "X-ETESYNC-TEST:kept"))
+        otherDevice.add(addressBook, groupUid, groupVcard(groupUid, "Old Group", listOf(contactUid)))
+        syncContacts()
+        val book = localAddressBook()
+        val contactId = localContactId(contactUid)
+        val groupId = book.findAllGroups().single().id!!
+        val etags = otherDevice.items(addressBook).mapValues { it.value.etag }
+
+        // Older versions kept unknown properties under their own MIME type, and an interrupted sync could leave
+        // the members of a group pending, as a Parcel.
+        val dataUri = syncAdapterUri(Data.CONTENT_URI, book)
+        val unknownProperties = rowsOf(contactId, "x.davdroid/unknown-properties").single()
+        assertEquals(1, context.contentResolver.delete(dataUri, "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
+                arrayOf(contactId.toString(), "x.davdroid/unknown-properties")))
+        context.contentResolver.insert(dataUri, ContentValues().apply {
+            put(Data.RAW_CONTACT_ID, contactId)
+            put(Data.MIMETYPE, "x.syncadapter/unknown-properties")
+            put(Data.DATA1, unknownProperties)
+        })
+        context.contentResolver.delete(dataUri, "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
+                arrayOf(contactId.toString(), GroupMembership.CONTENT_ITEM_TYPE))
+        val parcel = Parcel.obtain()
+        val pendingMembers = try {
+            parcel.writeStringList(listOf(contactUid))
+            parcel.marshall()
+        } finally {
+            parcel.recycle()
+        }
+        assertEquals(1, context.contentResolver.update(
+                ContentUris.withAppendedId(syncAdapterUri(Groups.CONTENT_URI, book), groupId),
+                ContentValues().apply { put(Groups.SYNC3, pendingMembers) }, null, null))
+
+        syncContacts()
+
+        assertEquals(listOf(unknownProperties), rowsOf(contactId, "x.davdroid/unknown-properties"))
+        assertTrue(rowsOf(contactId, "x.syncadapter/unknown-properties").isEmpty())
+        assertEquals(setOf(groupId), groupIdsOf(contactId))
+        assertEquals(setOf(contactUid, groupUid), localContacts().keys + localAddressBook().findAllGroups().map { it.fileName })
+        assertEquals(etags, otherDevice.items(addressBook).mapValues { it.value.etag })
+        assertTrue("Contacts left dirty", localAddressBook().findDirty(null).isEmpty())
+
+        // a later local edit uploads the contact with its unknown properties
+        userAddEmail(contactId, "later@example.com")
+        syncContacts()
+        val contact = remoteContacts(addressBook).getValue(contactUid)
+        assertTrue("Unknown property lost: ${contact.unknownProperties}", contact.unknownProperties?.contains("X-ETESYNC-TEST:kept") == true)
+        assertEquals(setOf(contactUid), remoteContacts(addressBook).getValue(groupUid).members)
+    }
+
+    private fun syncAdapterUri(uri: android.net.Uri, book: LocalAddressBook) = uri.buildUpon()
+            .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(RawContacts.ACCOUNT_NAME, book.account.name)
+            .appendQueryParameter(RawContacts.ACCOUNT_TYPE, book.account.type)
+            .build()
+
+    private fun rowsOf(rawContactId: Long, mimeType: String): List<String?> =
+            context.contentResolver.query(Data.CONTENT_URI, arrayOf(Data.DATA1),
+                    "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
+                    arrayOf(rawContactId.toString(), mimeType), null)!!.use { cursor ->
+                val rows = mutableListOf<String?>()
+                while (cursor.moveToNext())
+                    rows += cursor.getString(0)
+                rows
+            }
 }

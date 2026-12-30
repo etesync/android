@@ -14,18 +14,22 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentPagerAdapter
 import androidx.fragment.app.activityViewModels
 import androidx.viewpager.widget.ViewPager
-import at.bitfire.ical4android.Event
-import at.bitfire.ical4android.InvalidCalendarException
-import at.bitfire.ical4android.Task
-import at.bitfire.ical4android.TaskProvider
-import at.bitfire.vcard4android.Contact
+import at.bitfire.synctools.exception.InvalidICalendarException
+import com.etesync.syncadapter.resource.TaskProviderClient
+import at.bitfire.synctools.mapping.contacts.Contact
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.CachedItem
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.resource.*
 import com.etesync.syncadapter.ui.BaseActivity
+import com.etesync.syncadapter.resource.EventPreview
+import com.etesync.syncadapter.resource.ItemParsing
+import com.etesync.syncadapter.resource.TaskPreview
+import com.etesync.syncadapter.resource.triggerValue
+import com.etesync.syncadapter.resource.uid
 import com.etesync.syncadapter.utils.EventEmailInvitation
+import net.fortuna.ical4j.model.component.VEvent
 import com.etesync.syncadapter.utils.TaskProviderHandling
 import com.google.android.material.tabs.TabLayout
 import ezvcard.util.PartialDate
@@ -38,7 +42,6 @@ import java.io.IOException
 import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.*
-import at.bitfire.ical4android.util.DateUtils as IcalDateUtils
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -50,7 +53,7 @@ class CollectionItemFragment : Fragment() {
 
     private lateinit var cachedItem: CachedItem
 
-    private var emailInvitationEvent: Event? = null
+    private var emailInvitationEvent: VEvent? = null
     private var emailInvitationEventString: String? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
@@ -79,7 +82,7 @@ class CollectionItemFragment : Fragment() {
         v.findViewById<View>(R.id.journal_list_item).visibility = View.GONE
     }
 
-    fun allowSendEmail(event: Event?, icsContent: String) {
+    fun allowSendEmail(event: VEvent?, icsContent: String) {
         emailInvitationEvent = event
         emailInvitationEventString = icsContent
         activity?.invalidateOptionsMenu()
@@ -113,34 +116,32 @@ class CollectionItemFragment : Fragment() {
         when (cachedCol.collectionType) {
             Constants.ETEBASE_TYPE_CALENDAR -> {
                 val provider = context.contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!
-                val localCalendar = LocalCalendar.findByName(account, provider, LocalCalendar.Factory, cachedCol.col.uid)!!
-                val event = Event.eventsFromReader(StringReader(cachedItem.content))[0]
-                var localEvent = localCalendar.findByUid(event.uid!!)
+                val localCalendar = LocalCalendar.findByName(account, provider, cachedCol.col.uid)!!
+                val event = ItemParsing.parseEvents(cachedItem.content)[0]
+                val localEvent = localCalendar.findByUid(event.uid!!)
                 if (localEvent != null) {
-                    localEvent.updateAsDirty(event)
+                    localCalendar.update(localEvent, event, localEvent.fileName, localEvent.eTag, asDirty = true)
                 } else {
-                    localEvent = LocalEvent(localCalendar, event, event.uid, null)
-                    localEvent.addAsDirty()
+                    localCalendar.add(event, event.uid, null, asDirty = true)
                 }
             }
             Constants.ETEBASE_TYPE_TASKS -> {
                 TaskProviderHandling.getWantedTaskSyncProvider(context)?.let {
-                    val provider = TaskProvider.acquire(context, it)!!
-                    val localTaskList = LocalTaskList.findByName(account, provider, LocalTaskList.Factory, cachedCol.col.uid)!!
-                    val task = Task.tasksFromReader(StringReader(cachedItem.content))[0]
-                    var localTask = localTaskList.findByUid(task.uid!!)
+                    val provider = TaskProviderClient.acquire(context, it)!!
+                    val localTaskList = LocalTaskList.findByName(account, provider, cachedCol.col.uid)!!
+                    val task = ItemParsing.parseTasks(cachedItem.content)[0]
+                    val localTask = localTaskList.findByUid(task.uid!!)
                     if (localTask != null) {
-                        localTask.updateAsDirty(task)
+                        localTaskList.update(localTask, task, localTask.fileName, localTask.eTag, asDirty = true)
                     } else {
-                        localTask = LocalTask(localTaskList, task, task.uid, null)
-                        localTask.addAsDirty()
+                        localTaskList.add(task, task.uid, null, asDirty = true)
                     }
                 }
             }
             Constants.ETEBASE_TYPE_ADDRESS_BOOK -> {
                 val provider = context.contentResolver.acquireContentProviderClient(ContactsContract.RawContacts.CONTENT_URI)!!
                 val localAddressBook = LocalAddressBook.findByUid(context, provider, account, cachedCol.col.uid)!!
-                val contact = Contact.fromReader(StringReader(cachedItem.content), false, null)[0]
+                val contact = ItemParsing.parseContacts(cachedItem.content)[0]
                 if (contact.group) {
                     // FIXME: not currently supported
                 } else {
@@ -261,12 +262,12 @@ class PrettyFragment : Fragment() {
     private fun loadEventTask(view: View): Job {
         return lifecycleScope.launch {
             val event = withContext(Dispatchers.IO) {
-                var result: Event? = null
+                var result: EventPreview? = null
                 val inputReader = StringReader(content)
 
                 try {
-                    result = Event.eventsFromReader(inputReader, null)[0]
-                } catch (e: InvalidCalendarException) {
+                    result = EventPreview.fromIcs(inputReader.readText())
+                } catch (e: InvalidICalendarException) {
                     e.printStackTrace()
                 } catch (e: IOException) {
                     e.printStackTrace()
@@ -282,12 +283,12 @@ class PrettyFragment : Fragment() {
 
                     setTextViewText(view, R.id.title, event.summary)
 
-                    val dtStart = event.dtStart?.date?.time
-                    val dtEnd = event.dtEnd?.date?.time
+                    val dtStart = event.dtStartMillis
+                    val dtEnd = event.dtEndMillis
                     if ((dtStart == null) || (dtEnd == null)) {
                         setTextViewText(view, R.id.when_datetime, getString(R.string.loading_error_title))
                     } else {
-                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, IcalDateUtils.isDate(event.dtStart), context))
+                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, event.isAllDay, context))
                     }
 
                     setTextViewText(view, R.id.where, event.location)
@@ -325,12 +326,12 @@ class PrettyFragment : Fragment() {
                         } else {
                             sb.append(", ")
                         }
-                        sb.append(alarm.trigger.value)
+                        sb.append(alarm.triggerValue)
                     }
                     setTextViewText(view, R.id.reminders, sb.toString())
 
                     if (event.attendees.isNotEmpty()) {
-                        mainFragment.allowSendEmail(event, content)
+                        mainFragment.allowSendEmail(event.event, content)
                     }
             }
         }
@@ -339,12 +340,12 @@ class PrettyFragment : Fragment() {
     private fun loadTaskTask(view: View): Job {
         return lifecycleScope.launch {
             val task = withContext(Dispatchers.IO) {
-                var result: Task? = null
+                var result: TaskPreview? = null
                 val inputReader = StringReader(content)
 
                 try {
-                    result = Task.tasksFromReader(inputReader)[0]
-                } catch (e: InvalidCalendarException) {
+                    result = TaskPreview.fromIcs(inputReader.readText())
+                } catch (e: InvalidICalendarException) {
                     e.printStackTrace()
                 } catch (e: IOException) {
                     e.printStackTrace()
@@ -383,7 +384,7 @@ class PrettyFragment : Fragment() {
                 val reader = StringReader(content)
 
                 try {
-                    result = Contact.fromReader(reader, false, null)[0]
+                    result = ItemParsing.parseContacts(reader)[0]
                 } catch (e: IOException) {
                     e.printStackTrace()
                 }

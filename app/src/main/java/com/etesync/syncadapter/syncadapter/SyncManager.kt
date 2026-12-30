@@ -14,9 +14,9 @@ import android.content.Intent
 import android.content.OperationApplicationException
 import android.content.SyncResult
 import android.os.Bundle
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.ical4android.InvalidCalendarException
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import at.bitfire.synctools.exception.InvalidICalendarException
+import at.bitfire.synctools.exception.InvalidResourceException
 import com.etebase.client.*
 import com.etebase.client.exceptions.ConnectionException
 import com.etebase.client.exceptions.HttpException
@@ -324,7 +324,7 @@ constructor(protected val context: Context, protected val account: Account, prot
                 syncResult.stats.numAuthExceptions++
             } else if (e is Exceptions.HttpException || e is HttpException) {
                 syncResult.stats.numParseExceptions++
-            } else if (e is CalendarStorageException || e is ContactsStorageException) {
+            } else if (e is LocalStorageException) {
                 syncResult.databaseError = true
             } else if (e is Exceptions.IntegrityException) {
                 syncResult.stats.numParseExceptions++
@@ -343,11 +343,7 @@ constructor(protected val context: Context, protected val account: Account, prot
 
             notificationManager.notify(syncErrorTitle, context.getString(syncPhase))
         } catch (e: OutOfMemoryError) {
-            if (e is Exceptions.HttpException) {
-                syncResult.stats.numParseExceptions++
-            } else {
-                syncResult.stats.numParseExceptions++
-            }
+            syncResult.stats.numParseExceptions++
             notificationManager.setThrowable(e)
             val detailsIntent = notificationManager.detailsIntent
             detailsIntent.putExtra(KEY_ACCOUNT, account)
@@ -389,7 +385,7 @@ constructor(protected val context: Context, protected val account: Account, prot
      * @return whether actual synchronization is required / can be made. true = synchronization
      * shall be continued, false = synchronization can be skipped
      */
-    @Throws(ContactsStorageException::class, CalendarStorageException::class)
+    @Throws(LocalStorageException::class)
     protected open fun prepare(): Boolean {
         return true
     }
@@ -413,7 +409,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         }
     }
 
-    @Throws(IOException::class, ContactsStorageException::class, CalendarStorageException::class, InvalidCalendarException::class)
+    @Throws(IOException::class, LocalStorageException::class, InvalidICalendarException::class)
     protected abstract fun processSyncEntryImpl(cEntry: SyncEntry)
 
     protected fun processSyncEntry(cEntry: SyncEntry) {
@@ -451,7 +447,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         }
     }
 
-    @Throws(IOException::class, CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(IOException::class, LocalStorageException::class)
     protected fun prepareFetch() {
         if (isLegacy) {
             remoteCTag = journalEntity.getLastUid(data)
@@ -504,10 +500,10 @@ constructor(protected val context: Context, protected val account: Account, prot
      * in which case it's safe to skip the item and continue with the rest.
      */
     private fun isItemSpecificError(e: Throwable): Boolean {
-        if (e is InvalidCalendarException) {
+        if (e is InvalidResourceException) {
             return true
         }
-        if (e is CalendarStorageException || e is ContactsStorageException) {
+        if (e is LocalStorageException) {
             var cause = e.cause
             while (cause != null) {
                 if (cause is OperationApplicationException) {
@@ -519,7 +515,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         return false
     }
 
-    @Throws(Exceptions.HttpException::class, ContactsStorageException::class, CalendarStorageException::class, Exceptions.IntegrityException::class)
+    @Throws(Exceptions.HttpException::class, LocalStorageException::class, Exceptions.IntegrityException::class)
     private fun fetchEntries() {
         val count = data.count(EntryEntity::class.java).where(EntryEntity.JOURNAL.eq(journalEntity)).get().value()
         if (remoteCTag != null && count == 0) {
@@ -548,7 +544,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         Logger.log.info("Fetched " + remoteEntries!!.size.toString() + " entries")
     }
 
-    @Throws(IOException::class, ContactsStorageException::class, CalendarStorageException::class, InvalidCalendarException::class, InterruptedException::class)
+    @Throws(IOException::class, LocalStorageException::class, InvalidICalendarException::class, InterruptedException::class)
     private fun applyRemoteEntries() {
         // Process new vcards from server
         val strTotal = remoteEntries!!.size.toString()
@@ -579,7 +575,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         }
     }
 
-    @Throws(Exceptions.HttpException::class, IOException::class, ContactsStorageException::class, CalendarStorageException::class)
+    @Throws(Exceptions.HttpException::class, IOException::class, LocalStorageException::class)
     private fun pushEntries() {
         // upload dirty contacts
         var pushed = 0
@@ -714,9 +710,9 @@ constructor(protected val context: Context, protected val account: Account, prot
             if (local is LocalContact) {
                 Logger.log.warning("Contact with title ${runCatching { local.getContact().displayName }.getOrNull()}")
             } else if (local is LocalEvent) {
-                Logger.log.warning("Event with title ${local.event?.summary}")
+                Logger.log.warning("Event with title ${local.title}")
             } else if (local is LocalTask) {
-                Logger.log.warning("Task with title ${local.task?.summary}")
+                Logger.log.warning("Task with title ${local.title}")
             }
             throw e
         }
@@ -756,7 +752,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         return ret
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class, IOException::class)
+    @Throws(LocalStorageException::class, IOException::class)
     private fun createLocalEntries() {
         localEntries = LinkedList()
 
@@ -798,9 +794,9 @@ constructor(protected val context: Context, protected val account: Account, prot
                 if (local is LocalContact) {
                     Logger.log.warning("Contact with title ${runCatching { local.getContact().displayName }.getOrNull()}")
                 } else if (local is LocalEvent) {
-                    Logger.log.warning("Event with title ${local.event?.summary}")
+                    Logger.log.warning("Event with title ${local.title}")
                 } else if (local is LocalTask) {
-                    Logger.log.warning("Task with title ${local.task?.summary}")
+                    Logger.log.warning("Task with title ${local.title}")
                 }
                 throw e
             }
@@ -809,7 +805,7 @@ constructor(protected val context: Context, protected val account: Account, prot
 
     /**
      */
-    @Throws(CalendarStorageException::class, ContactsStorageException::class, FileNotFoundException::class)
+    @Throws(LocalStorageException::class, FileNotFoundException::class)
     protected open fun prepareLocal() {
         localDeleted = processLocallyDeleted()
         localDirty = localCollection!!.findDirty(MAX_PUSH)
@@ -822,7 +818,7 @@ constructor(protected val context: Context, protected val account: Account, prot
      * Delete unpublished locally deleted, and return the rest.
      * Checks Thread.interrupted() before each request to allow quick sync cancellation.
      */
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     private fun processLocallyDeleted(): List<T> {
         val localList = localCollection!!.findDeleted()
         val ret = ArrayList<T>(localList.size)
@@ -858,7 +854,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         return ret
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     protected open fun prepareDirty() {
         val readOnly = (isLegacy && journalEntity.isReadOnly) || (!isLegacy && (cachedCollection.col.accessLevel == CollectionAccessLevel.ReadOnly))
         if (readOnly) {
@@ -892,7 +888,7 @@ constructor(protected val context: Context, protected val account: Account, prot
     /**
      * For post-processing of entries, for instance assigning groups.
      */
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     protected open fun postProcess() {
     }
 

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.*
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.model.CollectionInfo
@@ -23,6 +24,9 @@ class ImportActivity : BaseActivity(), SelectImportMethod, DialogInterface {
         super.onCreate(savedInstanceState)
 
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = popBackStack()
+        })
 
         title = getString(R.string.import_dialog_title)
 
@@ -73,14 +77,6 @@ class ImportActivity : BaseActivity(), SelectImportMethod, DialogInterface {
             return true
         }
         return false
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            popBackStack()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
     }
 
     override fun cancel() {

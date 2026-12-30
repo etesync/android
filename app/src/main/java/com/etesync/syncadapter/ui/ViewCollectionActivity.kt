@@ -22,9 +22,8 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.ical4android.TaskProvider
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import com.etesync.syncadapter.resource.TaskProviderClient
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.R
@@ -196,7 +195,7 @@ class ViewCollectionActivity : BaseActivity(), Refreshable {
                         if (providerClient == null) {
                             return null
                         }
-                        val resource = LocalCalendar.findByName(account, providerClient, LocalCalendar.Factory, info.uid!!)
+                        val resource = LocalCalendar.findByName(account, providerClient, info.uid!!)
                         providerClient.release()
                         if (resource == null) {
                             return null
@@ -204,24 +203,24 @@ class ViewCollectionActivity : BaseActivity(), Refreshable {
                         count = resource.count()
                     } catch (e: FileNotFoundException) {
                         e.printStackTrace()
-                    } catch (e: CalendarStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
                     }
                 }
                 CollectionInfo.Type.TASKS -> {
                     try {
                         val providerClient = TaskProviderHandling.getWantedTaskSyncProvider(this@ViewCollectionActivity)?.let {
-                            TaskProvider.acquire(this@ViewCollectionActivity, it)
+                            TaskProviderClient.acquire(this@ViewCollectionActivity, it)
                         }
                         if (providerClient == null) {
                             return null
                         }
-                        val resource = LocalTaskList.findByName(account, providerClient, LocalTaskList.Factory, info.uid!!)
+                        val resource = LocalTaskList.findByName(account, providerClient, info.uid!!)
                         if (resource == null) {
                             return null
                         }
                         count = resource.count()
-                    } catch (e: ContactsStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
                     }
                 }
@@ -237,7 +236,7 @@ class ViewCollectionActivity : BaseActivity(), Refreshable {
                             return null
                         }
                         count = resource.count()
-                    } catch (e: ContactsStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
                     }
                 }

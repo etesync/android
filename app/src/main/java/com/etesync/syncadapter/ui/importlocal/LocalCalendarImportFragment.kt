@@ -15,13 +15,13 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.fragment.app.ListFragment
 import androidx.fragment.app.commit
-import at.bitfire.ical4android.CalendarStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.resource.LocalCalendar
-import com.etesync.syncadapter.resource.LocalEvent
+import com.etesync.syncadapter.resource.uid
 
 
 class LocalCalendarImportFragment : ListFragment() {
@@ -203,32 +203,28 @@ class LocalCalendarImportFragment : ListFragment() {
             val result = ResultFragment.ImportResult()
             try {
                 val localCalendar = LocalCalendar.findByName(account,
-                        requireContext().contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!,
-                        LocalCalendar.Factory, uid)
+                        requireContext().contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!, uid)
                 val localEvents = fromCalendar.findAll()
                 val total = localEvents.size
                 progressDialog.max = total
                 result.total = total.toLong()
                 var progress = 0
                 for (currentLocalEvent in localEvents) {
-                    val event = currentLocalEvent.event
                     try {
                         localCalendar!!
+                        val event = currentLocalEvent.toAssociatedEvents(persistGeneratedUid = false)
+                        val uid = event.uid
 
-                        var localEvent = if (event == null || event.uid == null)
-                            null
-                        else
-                            localCalendar.findByUid(event.uid!!)
+                        val localEvent = uid?.let { localCalendar.findByUid(it) }
 
                         if (localEvent != null) {
-                            localEvent.updateAsDirty(event!!)
+                            localCalendar.update(localEvent, event, localEvent.fileName, localEvent.eTag, asDirty = true)
                             result.updated++
                         } else {
-                            localEvent = LocalEvent(localCalendar, event!!, event.uid, null)
-                            localEvent.addAsDirty()
+                            localCalendar.add(event, uid, null, asDirty = true)
                             result.added++
                         }
-                    } catch (e: CalendarStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
 
                     }

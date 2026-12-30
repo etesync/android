@@ -2,20 +2,23 @@ package com.etesync.syncadapter.syncadapter
 
 import android.content.ContentUris
 import android.content.ContentValues
+import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
-import at.bitfire.ical4android.Task
-import at.bitfire.ical4android.TaskProvider
-import at.bitfire.ical4android.TaskProvider.ProviderName
+import com.etesync.syncadapter.resource.TaskProviderClient
+import at.bitfire.synctools.storage.TaskProvider
+import at.bitfire.synctools.storage.TaskProvider.ProviderName
 import com.etebase.client.Collection
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.resource.LocalTaskList
+import net.fortuna.ical4j.model.Property
+import org.dmfs.tasks.contract.TaskContract
+import org.dmfs.tasks.contract.TaskContract.TaskLists
 import org.dmfs.tasks.contract.TaskContract.Tasks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.StringReader
 import java.util.UUID
 
 /** Needs OpenTasks installed; skipped otherwise. */
@@ -47,14 +50,14 @@ class TaskSyncTest : SyncTestBase() {
         END:VCALENDAR
     """.trimIndent().replace("\n", "\r\n")
 
-    private fun <T> withProvider(block: (TaskProvider) -> T): T =
-            TaskProvider.acquire(context, providerName)!!.use(block)
+    private fun <T> withProvider(block: (TaskProviderClient) -> T): T =
+            TaskProviderClient.acquire(context, providerName)!!.use(block)
 
     private fun localTaskLists(): List<LocalTaskList> = withProvider { LocalTaskList.find(account, it, null, null) }
 
     /** The task list's tasks by UID, failing on duplicates. */
-    private fun localTasks(): Map<String, Task> = withProvider { provider ->
-        val tasks = LocalTaskList.find(account, provider, null, null).single().findAll().map { requireNotNull(it.task) }
+    private fun localTasks(): Map<String, ParsedItem> = withProvider { provider ->
+        val tasks = LocalTaskList.find(account, provider, null, null).single().findAll().map { ParsedItem(it.toAssociatedTasks()) }
         val byUid = tasks.associateBy { it.uid!! }
         assertEquals("Duplicate tasks: ${tasks.map { it.uid }}", tasks.size, byUid.size)
         byUid
@@ -62,9 +65,9 @@ class TaskSyncTest : SyncTestBase() {
 
     private fun localTaskListId(): Long = localTaskLists().single().id
 
-    private fun remoteTasks(collection: Collection): Map<String, Task> =
+    private fun remoteTasks(collection: Collection): Map<String, ParsedItem> =
             otherDevice.items(collection).mapValues { (_, item) ->
-                Task.tasksFromReader(StringReader(item.contentString)).single()
+                ParsedItem.tasks(item.contentString).single()
             }
 
     private fun syncTasks() =
@@ -102,7 +105,7 @@ class TaskSyncTest : SyncTestBase() {
         val task = localTasks().getValue(uid)
         assertEquals("Created elsewhere", task.summary)
         assertEquals(1, task.priority)
-        assertEquals("Europe/Vienna", task.due?.timeZone?.id)
+        assertEquals("Europe/Vienna", task.dueZone)
 
         otherDevice.update(list, uid, vtodo(uid, "Changed elsewhere"))
         syncTasks()
@@ -127,7 +130,7 @@ class TaskSyncTest : SyncTestBase() {
 
         userUpdateTitle(id, "Changed on the phone")
         val remoteTaskId = withProvider { provider ->
-            LocalTaskList.find(account, provider, null, null).single().findAll().single { it.task?.uid == remoteUid }.id!!
+            LocalTaskList.find(account, provider, null, null).single().findAll().single { it.uuid == remoteUid }.id!!
         }
         userUpdateTitle(remoteTaskId, "Edited on the phone")
         syncTasks()
@@ -135,7 +138,7 @@ class TaskSyncTest : SyncTestBase() {
         assertEquals("Changed on the phone", remote.getValue(uploaded.uid!!).summary)
         val edited = remote.getValue(remoteUid)
         assertEquals("Edited on the phone", edited.summary)
-        assertTrue(edited.unknownProperties.any { it.name == "X-ETESYNC-TEST" && it.value == "kept" })
+        assertEquals("kept", edited.property("X-ETESYNC-TEST"))
 
         userDelete(id)
         syncTasks()
@@ -163,4 +166,97 @@ class TaskSyncTest : SyncTestBase() {
         assertEquals(before, localTasks().mapValues { it.value.summary })
         assertEquals(etagsBefore, otherDevice.items(list).mapValues { it.value.etag })
     }
+
+    /** Tasks stored by app versions before synctools have to keep working after an update, without uploading anything. */
+    @Test
+    fun dataOfOlderAppVersionsIsKept() {
+        val list = otherDevice.createCollection(Constants.ETEBASE_TYPE_TASKS, "Test tasks")
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(list, uid, vtodo(uid, "Old task"))
+        syncTasks()
+        val etags = otherDevice.items(list).mapValues { it.value.etag }
+        val taskList = localTaskLists().single()
+        val taskId = withProvider { taskList.findAll().single().id!! }
+
+        // Older versions kept the UID in SYNC2 and the SEQUENCE in SYNC3; task apps can have their own _UID.
+        // Their task lists had no data version.
+        assertEquals(1, context.contentResolver.update(ContentUris.withAppendedId(syncAdapterUri(tasksUri), taskId), ContentValues().apply {
+            put(Tasks._UID, "made-up-by-the-task-app")
+            put(Tasks.SYNC2, uid)
+            put(Tasks.SYNC3, 7)
+            putNull(Tasks.SYNC_VERSION)
+        }, null, null))
+        assertEquals(1, context.contentResolver.update(ContentUris.withAppendedId(syncAdapterUri(TaskLists.getContentUri(providerName.authority)), taskList.id),
+                ContentValues().apply { putNull(TaskLists.SYNC8) }, null, null))
+
+        syncTasks()
+
+        context.contentResolver.query(ContentUris.withAppendedId(tasksUri, taskId),
+                arrayOf(Tasks._UID, Tasks.SYNC_VERSION, Tasks.SYNC3, Tasks._DIRTY), null, null, null)!!.use { cursor ->
+            assertTrue(cursor.moveToNext())
+            assertEquals(uid, cursor.getString(0))
+            assertEquals(7, cursor.getInt(1))
+            assertTrue(cursor.isNull(2))
+            assertEquals(0, cursor.getInt(3))
+        }
+        assertEquals(setOf(uid), localTasks().keys)
+        assertEquals(etags, otherDevice.items(list).mapValues { it.value.etag })
+
+        // a later local edit uploads the same task, with the next SEQUENCE
+        userUpdateTitle(taskId, "Old task, edited")
+        syncTasks()
+        val remote = remoteTasks(list)
+        assertEquals(setOf(uid), remote.keys)
+        assertEquals("Old task, edited", remote.getValue(uid).summary)
+        assertEquals("8", remote.getValue(uid).property(Property.SEQUENCE))
+        assertEquals("kept", remote.getValue(uid).property("X-ETESYNC-TEST"))
+
+        // and the data version keeps it from being done twice
+        syncTasks()
+        assertEquals(setOf(uid), localTasks().keys)
+    }
+
+    /** Exceptions of recurring tasks are synced as tasks of their own, as before synctools. */
+    @Test
+    fun exceptionsOfRecurringTasksStaySeparateItems() {
+        val list = otherDevice.createCollection(Constants.ETEBASE_TYPE_TASKS, "Test tasks")
+        syncTasks()
+        val mainId = ContentUris.parseId(context.contentResolver.insert(tasksUri, ContentValues().apply {
+            put(Tasks.LIST_ID, localTaskListId())
+            put(Tasks.TITLE, "Weekly")
+            put(Tasks.DTSTART, 1_799_143_200_000L)
+            put(Tasks.TZ, "Europe/Vienna")
+            put(Tasks.RRULE, "FREQ=WEEKLY;COUNT=5")
+        })!!)
+        val exceptionId = ContentUris.parseId(context.contentResolver.insert(tasksUri, ContentValues().apply {
+            put(Tasks.LIST_ID, localTaskListId())
+            put(Tasks.TITLE, "Second week, moved")
+            put(Tasks.ORIGINAL_INSTANCE_ID, mainId)
+            put(Tasks.ORIGINAL_INSTANCE_TIME, 1_799_748_000_000L)
+            put(Tasks.DTSTART, 1_799_755_200_000L)
+            put(Tasks.TZ, "Europe/Vienna")
+        })!!)
+        syncTasks()
+
+        val remote = remoteTasks(list)
+        assertEquals(setOf("Weekly", "Second week, moved"), remote.values.map { it.summary }.toSet())
+        val mainUid = remote.values.single { it.summary == "Weekly" }.uid!!
+        val exceptionUid = remote.values.single { it.summary != "Weekly" }.uid!!
+        assertTrue(mainUid != exceptionUid)
+
+        // changes from elsewhere reach each of them, without duplicates or losing the other one
+        otherDevice.update(list, mainUid, vtodo(mainUid, "Weekly, changed elsewhere"))
+        otherDevice.update(list, exceptionUid, vtodo(exceptionUid, "Moved, changed elsewhere"))
+        syncTasks()
+        assertEquals(mapOf(mainUid to "Weekly, changed elsewhere", exceptionUid to "Moved, changed elsewhere"),
+                localTasks().mapValues { it.value.summary })
+        context.contentResolver.query(ContentUris.withAppendedId(tasksUri, exceptionId), arrayOf(Tasks._ID), null, null, null)!!
+                .use { assertTrue("Exception row was deleted", it.moveToNext()) }
+    }
+
+    private fun syncAdapterUri(uri: Uri) = uri.buildUpon()
+            .appendQueryParameter(TaskContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(TaskContract.ACCOUNT_NAME, account.name)
+            .appendQueryParameter(TaskContract.ACCOUNT_TYPE, account.type)
+            .build()
 }

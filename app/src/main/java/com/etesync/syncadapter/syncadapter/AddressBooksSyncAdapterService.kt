@@ -14,7 +14,7 @@ import android.accounts.OperationCanceledException
 import android.content.*
 import android.os.Bundle
 import android.provider.ContactsContract
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
@@ -122,7 +122,7 @@ class AddressBooksSyncAdapterService : SyncAdapterService() {
             }
         }
 
-        @Throws(ContactsStorageException::class, AuthenticatorException::class, OperationCanceledException::class, IOException::class)
+        @Throws(LocalStorageException::class, AuthenticatorException::class, OperationCanceledException::class, IOException::class)
         private fun legacyUpdateLocalAddressBooks(provider: ContentProviderClient, account: Account) {
             val context = context
             val data = (getContext().applicationContext as App).data

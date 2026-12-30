@@ -11,8 +11,7 @@ import android.accounts.Account
 import android.content.*
 import android.os.Bundle
 import android.provider.CalendarContract
-import at.bitfire.ical4android.AndroidCalendar
-import at.bitfire.ical4android.CalendarStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
@@ -42,11 +41,11 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
                 updateLocalCalendars(provider, account, settings)
             }
 
-            AndroidCalendar.insertColors(provider, account)
+            LocalCalendar.calendarProvider(account, provider).provideCss3ColorIndices()
 
             val principal = settings.uri?.toHttpUrlOrNull()!!
 
-            for (calendar in AndroidCalendar.find(account, provider, LocalCalendar.Factory, CalendarContract.Calendars.SYNC_EVENTS + "!=0", null)) {
+            for (calendar in LocalCalendar.find(account, provider, CalendarContract.Calendars.SYNC_EVENTS + "!=0", null)) {
                 Logger.log.info("Synchronizing calendar #" + calendar.id + ", URL: " + calendar.name)
                 CalendarSyncManager(context, account, settings, extras, authority, syncResult, calendar, principal).use {
                     it.performSync()
@@ -73,7 +72,7 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
                 remote[collection.col.uid] = collection
             }
 
-            val local = AndroidCalendar.find(account, provider, LocalCalendar.Factory, null, null)
+            val local = LocalCalendar.find(account, provider, null, null)
 
             val updateColors = settings.manageCalendarColors
 
@@ -106,7 +105,7 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
             }
         }
 
-        @Throws(CalendarStorageException::class)
+        @Throws(LocalStorageException::class)
         private fun legacyUpdateLocalCalendars(provider: ContentProviderClient, account: Account, settings: AccountSettings) {
             val data = (context.applicationContext as App).data
             val service = JournalModel.Service.fetchOrCreate(data, account.name, CollectionInfo.Type.CALENDAR)
@@ -117,7 +116,7 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
                 remote[journalEntity.uid] = journalEntity
             }
 
-            val local = AndroidCalendar.find(account, provider, LocalCalendar.Factory, null, null)
+            val local = LocalCalendar.find(account, provider, null, null)
 
             val updateColors = settings.manageCalendarColors
 

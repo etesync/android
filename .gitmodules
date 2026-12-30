@@ -1,9 +1,6 @@
-[submodule "ical4android"]
-	path = ical4android
-	url = https://gitlab.com/tasn/ical4android.git
-[submodule "vcard4android"]
-	path = vcard4android
-	url = https://gitlab.com/tasn/vcard4android.git
 [submodule "cert4android"]
 	path = cert4android
 	url = https://gitlab.com/tasn/cert4android.git
+[submodule "davx5-ose"]
+	path = davx5-ose
+	url = https://github.com/bitfireAT/davx5-ose.git

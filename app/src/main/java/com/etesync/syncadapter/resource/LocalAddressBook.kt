@@ -10,41 +10,77 @@ package com.etesync.syncadapter.resource
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.annotation.TargetApi
-import android.content.*
+import android.content.ContentProviderClient
+import android.content.ContentUris
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcel
 import android.os.RemoteException
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.Groups
 import android.provider.ContactsContract.RawContacts
-import at.bitfire.vcard4android.*
+import androidx.core.content.contentValuesOf
+import at.bitfire.synctools.mapping.contacts.PendingMemberships
+import at.bitfire.synctools.storage.BatchOperation
+import at.bitfire.synctools.storage.LocalStorageClient
+import at.bitfire.synctools.storage.contacts.AddressContract
+import at.bitfire.synctools.storage.contacts.AddressContract.CachedGroupMembership
+import at.bitfire.synctools.storage.contacts.AddressContract.GroupColumns
+import at.bitfire.synctools.storage.contacts.AddressContract.RawContactColumns
+import at.bitfire.synctools.storage.contacts.AddressContract.UnknownProperty
+import at.bitfire.synctools.storage.contacts.AndroidAddressBook
+import at.bitfire.synctools.storage.contacts.AndroidContact
+import at.bitfire.synctools.storage.contacts.AndroidGroup
+import at.bitfire.synctools.storage.contacts.ContactsBatchOperation
+import at.bitfire.synctools.vcard.GroupMethod
 import com.etebase.client.CollectionAccessLevel
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.model.JournalEntity
-import java.io.FileNotFoundException
-import java.util.*
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import java.util.logging.Level
-
 
 class LocalAddressBook(
         private val context: Context,
         account: Account,
-        provider: ContentProviderClient?
-): AndroidAddressBook<LocalContact, LocalGroup>(account, provider, LocalContact.Factory, LocalGroup.Factory), LocalCollection<LocalAddress> {
+        val provider: ContentProviderClient?
+): LocalCollection<LocalAddress> {
 
-    var account: Account
-        get() = addressBookAccount
-        set(value) { addressBookAccount = value }
+    var account: Account = account
+        set(value) {
+            field = value
+            _androidAddressBook?.addressBookAccount = value
+        }
+
+    private var _androidAddressBook: AndroidAddressBook? = null
+
+    /** The synctools address book; requires a content provider client */
+    val androidAddressBook: AndroidAddressBook
+        get() = _androidAddressBook ?: AndroidAddressBook(context, account, LocalStorageClient(requireNotNull(provider)), GroupMethod.GROUP_VCARDS)
+                .also { _androidAddressBook = it }
+
+    val client: LocalStorageClient
+        get() = androidAddressBook.client
+
+    private fun Uri.asSyncAdapter(): Uri = with(AddressContract) { asSyncAdapter(account) }
 
     companion object {
         val USER_DATA_MAIN_ACCOUNT_TYPE = "real_account_type"
         val USER_DATA_MAIN_ACCOUNT_NAME = "real_account_name"
         val USER_DATA_URL = "url"
         const val USER_DATA_READ_ONLY = "read_only"
+
+        /** MIME type of the data rows in which app versions before synctools kept unknown vCard properties */
+        internal const val LEGACY_UNKNOWN_PROPERTIES_MIME_TYPE = "x.syncadapter/unknown-properties"
 
         fun create(context: Context, provider: ContentProviderClient, mainAccount: Account, journalEntity: JournalEntity): LocalAddressBook {
             val info = journalEntity.info
@@ -112,6 +148,7 @@ class LocalAddressBook(
                 .getAccountsByType(App.addressBookAccountType)
                 .map { LocalAddressBook(context, it, provider) }
                 .filter { mainAccount == null || it.mainAccount == mainAccount }
+                .onEach { if (provider != null) it.tryMigrateLegacyData() }
                 .toList()
 
 
@@ -121,7 +158,7 @@ class LocalAddressBook(
             for (account in accountManager.getAccountsByType(App.addressBookAccountType)) {
                 val addressBook = LocalAddressBook(context, account, provider)
                 if (addressBook.url == uid && (mainAccount == null || addressBook.mainAccount == mainAccount))
-                    return addressBook
+                    return addressBook.apply { tryMigrateLegacyData() }
             }
 
             return null
@@ -191,9 +228,17 @@ class LocalAddressBook(
                 ?: throw IllegalStateException("Address book has no URL")
         set(url) = AccountManager.get(context).setUserData(account, USER_DATA_URL, url)
 
-    override var readOnly: Boolean
+    /**
+     * Only recorded for the account, as before synctools: synctools would also mark every contact read-only, so that
+     * contacts apps don't allow editing them. Local changes to read-only address books are discarded when syncing.
+     */
+    var readOnly: Boolean
         get() = AccountManager.get(context).getUserData(account, USER_DATA_READ_ONLY) != null
         set(readOnly) = AccountManager.get(context).setUserData(account, USER_DATA_READ_ONLY, if (readOnly) "1" else null)
+
+    var settings: ContentValues
+        get() = androidAddressBook.settings
+        set(values) { androidAddressBook.settings = values }
 
     fun update(journalEntity: JournalEntity) {
         val info = journalEntity.info
@@ -208,7 +253,7 @@ class LocalAddressBook(
                     if (provider != null) {
                         val values = ContentValues(1)
                         values.put(RawContacts.ACCOUNT_NAME, newAccountName)
-                        (provider as ContentProviderClient).update(syncAdapterURI(RawContacts.CONTENT_URI), values, RawContacts.ACCOUNT_NAME + "=? AND " + RawContacts.ACCOUNT_TYPE + "=?",
+                        provider.update(RawContacts.CONTENT_URI.asSyncAdapter(), values, RawContacts.ACCOUNT_NAME + "=? AND " + RawContacts.ACCOUNT_TYPE + "=?",
                                 arrayOf(account.name, account.type))
                     }
                 } catch (e: RemoteException) {
@@ -244,7 +289,7 @@ class LocalAddressBook(
                     if (provider != null) {
                         val values = ContentValues(1)
                         values.put(RawContacts.ACCOUNT_NAME, newAccountName)
-                        (provider as ContentProviderClient).update(syncAdapterURI(RawContacts.CONTENT_URI), values, RawContacts.ACCOUNT_NAME + "=? AND " + RawContacts.ACCOUNT_TYPE + "=?",
+                        provider.update(RawContacts.CONTENT_URI.asSyncAdapter(), values, RawContacts.ACCOUNT_NAME + "=? AND " + RawContacts.ACCOUNT_TYPE + "=?",
                                 arrayOf(account.name, account.type))
                     }
                 } catch (e: RemoteException) {
@@ -275,6 +320,26 @@ class LocalAddressBook(
             accountManager.removeAccount(account, null, null)
     }
 
+    fun queryContacts(where: String?, whereArgs: Array<String>?): List<LocalContact> =
+            runBlocking { androidAddressBook.queryRawContactRows(where, whereArgs).toList() }
+                    .map { LocalContact(this, AndroidContact(androidAddressBook, it)) }
+
+    fun queryGroups(where: String?, whereArgs: Array<String>?): List<LocalGroup> =
+            runBlocking { androidAddressBook.queryGroupRows(null, where, whereArgs).toList() }
+                    .map { LocalGroup(this, AndroidGroup(androidAddressBook, it)) }
+
+    private fun <T: LocalAddress> List<T>.limitedById(limit: Int?) =
+            sortedBy { it.id }.let { if (limit != null) it.take(limit) else it }
+
+    fun findContactById(id: Long): LocalContact? =
+            queryContacts("${RawContacts._ID}=?", arrayOf(id.toString())).firstOrNull()
+
+    fun findGroupById(id: Long): LocalGroup? =
+            queryGroups("${Groups._ID}=?", arrayOf(id.toString())).firstOrNull()
+
+    fun findContactByUid(uid: String): LocalContact? =
+            queryContacts("${RawContactColumns.UID}=?", arrayOf(uid)).firstOrNull()
+
     override fun findAll(): List<LocalAddress> =
             if (includeGroups)
                 findAllContacts() + findAllGroups()
@@ -286,7 +351,6 @@ class LocalAddressBook(
 
     /**
      * Returns an array of local contacts/groups which have been deleted locally. (DELETED != 0).
-     * @throws RemoteException on content provider errors
      */
     override fun findDeleted() =
             if (includeGroups)
@@ -299,7 +363,6 @@ class LocalAddressBook(
 
     /**
      * Returns an array of local contacts/groups which have been changed locally (DIRTY != 0).
-     * @throws RemoteException on content provider errors
      */
     override fun findDirty(limit: Int?) =
             if (includeGroups)
@@ -307,8 +370,8 @@ class LocalAddressBook(
             else
                 findDirtyContacts(limit)
 
-    fun findDirtyContacts(limit: Int? = null) = queryContacts("${RawContacts.DIRTY}!=0 AND ${RawContacts.DELETED}==0", null, if (limit != null) "${RawContacts._ID} ASC LIMIT $limit" else null)
-    fun findDirtyGroups(limit: Int? = null) = queryGroups("${Groups.DIRTY}!=0 AND ${Groups.DELETED}==0", null, if (limit != null) "${Groups._ID} ASC LIMIT $limit" else null)
+    fun findDirtyContacts(limit: Int? = null) = queryContacts("${RawContacts.DIRTY}!=0 AND ${RawContacts.DELETED}==0", null).limitedById(limit)
+    fun findDirtyGroups(limit: Int? = null) = queryGroups("${Groups.DIRTY}!=0 AND ${Groups.DELETED}==0", null).limitedById(limit)
 
     /**
      * Returns an array of local contacts which don't have a file name yet.
@@ -319,8 +382,8 @@ class LocalAddressBook(
             else
                 findWithoutFileNameContacts()
 
-    fun findWithoutFileNameContacts() = queryContacts("${AndroidContact.COLUMN_FILENAME} IS NULL", null)
-    fun findWithoutFileNameGroups() = queryGroups("${AndroidGroup.COLUMN_FILENAME} IS NULL", null)
+    fun findWithoutFileNameContacts() = queryContacts("${RawContactColumns.FILENAME} IS NULL", null)
+    fun findWithoutFileNameGroups() = queryGroups("${GroupColumns.FILENAME} IS NULL", null)
 
     /**
      * Queries all contacts with DIRTY flag and checks whether their data checksum has changed, i.e.
@@ -353,54 +416,27 @@ class LocalAddressBook(
         return reallyDirty
     }
 
-    override fun findByUid(uid: String): LocalAddress? {
-        val found = findContactByUid(uid)
-        if (found != null) {
-            return found
-        } else {
-            return queryGroups("${AndroidGroup.COLUMN_UID}=?", arrayOf(uid)).firstOrNull()
-        }
-    }
+    override fun findByUid(uid: String): LocalAddress? =
+            findContactByUid(uid)
+                    ?: queryGroups("${GroupColumns.UID}=?", arrayOf(uid)).firstOrNull()
 
-    override fun findByFilename(filename: String): LocalAddress? {
-        val found = queryContacts("${AndroidContact.COLUMN_FILENAME}=?", arrayOf(filename)).firstOrNull()
+    override fun findByFilename(filename: String): LocalAddress? =
+            queryContacts("${RawContactColumns.FILENAME}=?", arrayOf(filename)).firstOrNull()
+                    ?: queryGroups("${GroupColumns.FILENAME}=?", arrayOf(filename)).firstOrNull()
 
-        if (found != null) {
-            return found
-        } else {
-            return queryGroups("${AndroidGroup.COLUMN_FILENAME}=?", arrayOf(filename)).firstOrNull()
-        }
-    }
-
-    override fun count(): Long {
-        try {
-            val cursor = provider?.query(syncAdapterURI(RawContacts.CONTENT_URI), null, null, null, null)
-            try {
-                return cursor?.count?.toLong()!!
-            } finally {
-                cursor?.close()
-            }
-        } catch (e: RemoteException) {
-            throw ContactsStorageException("Couldn't query contacts", e)
-        }
-
-    }
+    override fun count(): Long =
+            androidAddressBook.countRawContacts(null, null).toLong()
 
     fun deleteAll() {
-        try {
-            provider?.delete(syncAdapterURI(RawContacts.CONTENT_URI), null, null)
-            provider?.delete(syncAdapterURI(Groups.CONTENT_URI), null, null)
-        } catch (e: RemoteException) {
-            throw ContactsStorageException("Couldn't delete all local contacts and groups", e)
-        }
-
+        client.delete(RawContacts.CONTENT_URI.asSyncAdapter(), null, null)
+        client.delete(Groups.CONTENT_URI.asSyncAdapter(), null, null)
     }
 
 
     /* special group operations */
     fun getByGroupMembership(groupID: Long): List<LocalContact> {
         val ids = HashSet<Long>()
-        provider!!.query(syncAdapterURI(ContactsContract.Data.CONTENT_URI),
+        client.query(ContactsContract.Data.CONTENT_URI.asSyncAdapter(),
                 arrayOf(RawContacts.Data.RAW_CONTACT_ID),
                 "(${GroupMembership.MIMETYPE}=? AND ${GroupMembership.GROUP_ROW_ID}=?) OR (${CachedGroupMembership.MIMETYPE}=? AND ${CachedGroupMembership.GROUP_ID}=?)",
                 arrayOf(GroupMembership.CONTENT_ITEM_TYPE, groupID.toString(), CachedGroupMembership.CONTENT_ITEM_TYPE, groupID.toString()),
@@ -409,31 +445,16 @@ class LocalAddressBook(
                 ids += cursor.getLong(0)
         }
 
-        return ids.map { findContactById(it) }
+        return ids.mapNotNull { findContactById(it) }
     }
-
-
-    /* special group operations */
 
     /**
      * Finds the first group with the given title. If there is no group with this
      * title, a new group is created.
      * @param title title of the group to look for
      * @return id of the group with given title
-     * @throws RemoteException on content provider errors
      */
-    fun findOrCreateGroup(title: String): Long {
-        provider!!.query(syncAdapterURI(Groups.CONTENT_URI), arrayOf(Groups._ID),
-                "${Groups.TITLE}=?", arrayOf(title), null)?.use { cursor ->
-            if (cursor.moveToNext())
-                return cursor.getLong(0)
-        }
-
-        val values = ContentValues(1)
-        values.put(Groups.TITLE, title)
-        val uri = (provider as ContentProviderClient).insert(syncAdapterURI(Groups.CONTENT_URI), values)
-        return ContentUris.parseId(uri!!)
-    }
+    fun findOrCreateGroup(title: String): Long = androidAddressBook.findOrCreateGroup(title)
 
     fun removeEmptyGroups() {
         // find groups without members
@@ -445,21 +466,69 @@ class LocalAddressBook(
     }
 
 
+    /**
+     * Converts data stored by app versions before synctools into what synctools expects, without marking anything dirty:
+     * unknown vCard properties had the MIME type [LEGACY_UNKNOWN_PROPERTIES_MIME_TYPE], and pending group members
+     * (only left over by an interrupted sync) were a [Parcel] with a list of UIDs. Old data is recognized by its form,
+     * so this is a no-op once it's done.
+     */
+    fun migrateLegacyData() {
+        val dataUri = ContactsContract.Data.CONTENT_URI.asSyncAdapter()
+        val batch = ContactsBatchOperation(client)
+
+        client.query(dataUri,
+                arrayOf(ContactsContract.Data._ID, ContactsContract.Data.RAW_CONTACT_ID, UnknownProperty.UNKNOWN_PROPERTIES),
+                "${ContactsContract.Data.MIMETYPE}=? AND ${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=?",
+                arrayOf(LEGACY_UNKNOWN_PROPERTIES_MIME_TYPE, account.type, account.name), null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                batch += BatchOperation.CpoBuilder.newInsert(dataUri)
+                        .withValue(ContactsContract.Data.RAW_CONTACT_ID, cursor.getLong(1))
+                        .withValue(UnknownProperty.MIMETYPE, UnknownProperty.CONTENT_ITEM_TYPE)
+                        .withValue(UnknownProperty.UNKNOWN_PROPERTIES, cursor.getString(2))
+                batch += BatchOperation.CpoBuilder.newDelete(ContentUris.withAppendedId(dataUri, cursor.getLong(0)))
+            }
+        }
+
+        client.query(androidAddressBook.groupsSyncUri(), arrayOf(Groups._ID, GroupColumns.PENDING_MEMBERS),
+                "${GroupColumns.PENDING_MEMBERS} IS NOT NULL", null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getType(1) != Cursor.FIELD_TYPE_BLOB)
+                    continue
+                val members = mutableListOf<String>()
+                val raw = cursor.getBlob(1)
+                val parcel = Parcel.obtain()
+                try {
+                    parcel.unmarshall(raw, 0, raw.size)
+                    parcel.setDataPosition(0)
+                    parcel.readStringList(members)
+                } finally {
+                    parcel.recycle()
+                }
+                batch += BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(androidAddressBook.groupsSyncUri(), cursor.getLong(0)))
+                        .withValue(GroupColumns.PENDING_MEMBERS, PendingMemberships(members.toSet()).toString())
+            }
+        }
+
+        if (batch.nextBackrefIdx() > 0) {
+            Logger.log.info("Migrating ${batch.nextBackrefIdx()} rows of address book ${account.name} to the current data format")
+            batch.commit()
+        }
+    }
+
+    private fun tryMigrateLegacyData() {
+        try {
+            migrateLegacyData()
+        } catch (e: Exception) {
+            Logger.log.log(Level.WARNING, "Couldn't migrate address book ${account.name}, will retry", e)
+        }
+    }
+
     /** Fix all of the etags of all of the non-dirty contacts to be non-null.
      * Currently set to all ones.  */
     fun fixEtags() {
         val newEtag = "1111111111111111111111111111111111111111111111111111111111111111"
-        val where = ContactsContract.RawContacts.DIRTY + "=0 AND " + AndroidContact.COLUMN_ETAG + " IS NULL"
-
-        val values = ContentValues(1)
-        values.put(AndroidContact.COLUMN_ETAG, newEtag)
-        try {
-            val fixed = provider?.update(syncAdapterURI(RawContacts.CONTENT_URI),
-                    values, where, null)
-            Logger.log.info("Fixed entries: " + fixed.toString())
-        } catch (e: RemoteException) {
-            throw ContactsStorageException("Couldn't query contacts", e)
-        }
-
+        val where = RawContacts.DIRTY + "=0 AND " + RawContactColumns.ETAG + " IS NULL"
+        val fixed = client.update(RawContacts.CONTENT_URI.asSyncAdapter(), contentValuesOf(RawContactColumns.ETAG to newEtag), where, null)
+        Logger.log.info("Fixed entries: $fixed")
     }
 }
