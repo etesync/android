@@ -10,20 +10,24 @@ package com.etesync.syncadapter.resource
 
 import android.accounts.Account
 import android.content.ContentProviderClient
+import android.content.ContentUris
 import android.content.ContentValues
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
+import android.provider.CalendarContract.ExtendedProperties
 import android.provider.CalendarContract.Reminders
 import androidx.core.content.contentValuesOf
 import at.bitfire.synctools.icalendar.AssociatedEvents
 import at.bitfire.synctools.icalendar.timezoneDefToTzId
+import at.bitfire.synctools.mapping.UnknownProperty
 import at.bitfire.synctools.mapping.calendar.AndroidEventBuilder
 import at.bitfire.synctools.storage.LocalStorageClient
 import at.bitfire.synctools.storage.calendar.AndroidCalendar
 import at.bitfire.synctools.storage.calendar.AndroidCalendarProvider
 import at.bitfire.synctools.storage.calendar.AndroidRecurringCalendar
 import at.bitfire.synctools.storage.calendar.EventAndExceptions
+import at.bitfire.synctools.storage.calendar.EventsContract.asSyncAdapter
 import com.etebase.client.CollectionAccessLevel
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.log.Logger
@@ -38,6 +42,8 @@ class LocalCalendar(
 ): LocalCollection<LocalEvent> {
 
     companion object {
+        const val LEGACY_UNKNOWN_PROPERTY_NAME = "unknown-property.v2"
+
         val defaultColor = -0x743cb6     // light green 500 - should be "8BC349"?
 
         fun parseColor(color_: String?): Int {
@@ -157,6 +163,43 @@ class LocalCalendar(
 
     fun delete() = androidCalendar.delete()
 
+    private var legacyDataMigrated = false
+
+    /**
+     * Renames the unknown properties of events that haven't been written since before 2020 to the name synctools
+     * reads, without marking anything dirty.
+     */
+    fun migrateLegacyData() {
+        if (legacyDataMigrated)
+            return
+
+        val provider = androidCalendar.client.provider
+        // the provider doesn't limit extended properties to the account, so only touch rows of this calendar's events
+        val legacyRows = mutableMapOf<Long, Long>()
+        provider.query(ExtendedProperties.CONTENT_URI.asSyncAdapter(account),
+                arrayOf(ExtendedProperties._ID, ExtendedProperties.EVENT_ID),
+                "${ExtendedProperties.NAME}=?", arrayOf(LEGACY_UNKNOWN_PROPERTY_NAME), null)?.use { cursor ->
+            while (cursor.moveToNext())
+                legacyRows[cursor.getLong(0)] = cursor.getLong(1)
+        }
+
+        if (legacyRows.isNotEmpty()) {
+            val eventIds = mutableSetOf<Long>()
+            androidCalendar.iterateEventRows(arrayOf(Events._ID), null, null) { row ->
+                eventIds += row.getAsLong(Events._ID)
+            }
+            var migrated = 0
+            for ((rowId, eventId) in legacyRows)
+                if (eventId in eventIds) {
+                    provider.update(ContentUris.withAppendedId(ExtendedProperties.CONTENT_URI, rowId).asSyncAdapter(account),
+                            contentValuesOf(ExtendedProperties.NAME to UnknownProperty.CONTENT_ITEM_TYPE), null, null)
+                    migrated++
+                }
+            Logger.log.info("Migrated $migrated unknown properties of calendar $id to the current format")
+        }
+        legacyDataMigrated = true
+    }
+
 
     private fun queryEvents(where: String?, whereArgs: Array<String>?): List<LocalEvent> = runBlocking {
         recurringCalendar.queryEventsAndExceptions(where, whereArgs).toList()
@@ -215,6 +258,7 @@ class LocalCalendar(
             local.update(build(events, fileName, eTag, asDirty))
 
     private fun build(events: AssociatedEvents, fileName: String?, eTag: String?, asDirty: Boolean): EventAndExceptions {
+        migrateLegacyData()
         val built = AndroidEventBuilder(androidCalendar, fileName, eTag, null, 0).build(events)
         for (entity in listOf(built.main) + built.exceptions) {
             if (asDirty)

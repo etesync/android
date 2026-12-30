@@ -64,6 +64,8 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         if (!super.prepare())
             return false
 
+        localCalendar().migrateLegacyData()
+
         if (isLegacy) {
             journal = JournalEntryManager(httpClient.okHttpClient, remote, localCalendar().name!!)
         }

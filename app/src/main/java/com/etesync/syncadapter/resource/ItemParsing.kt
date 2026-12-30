@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import net.fortuna.ical4j.model.Calendar
 import net.fortuna.ical4j.model.Component
 import net.fortuna.ical4j.model.Property
+import net.fortuna.ical4j.model.PropertyList
 import net.fortuna.ical4j.model.component.CalendarComponent
 import net.fortuna.ical4j.model.component.VAlarm
 import net.fortuna.ical4j.model.component.VEvent
@@ -63,15 +64,27 @@ object ItemParsing {
         return AssociatedTasks(main, tasks.exceptions.drop(1), tasks.prodId)
     }
 
-    /** Parses iCalendar text and gives every component of the given type that has no UID a random one, as ical4android did. */
+    /**
+     * Parses iCalendar text and gives every component of the given type that has no UID a random one, as ical4android did.
+     *
+     * Exact duplicate properties are dropped: some clients keep adding the same one (etesync/android#209), and every
+     * unknown property is a row of its own, so such an item would exceed what the provider accepts in one transaction.
+     */
     private fun parseWithUids(ics: String, componentName: String): Calendar {
         val calendar = ICalendarParser().parse(StringReader(ics))
-        for (component in calendar.getComponents<CalendarComponent>(componentName))
+        for (component in calendar.getComponents<CalendarComponent>(componentName)) {
             if (component.getProperty<Uid>(Property.UID).isEmpty) {
                 val uid = UUID.randomUUID().toString()
                 Logger.log.warning("Found $componentName without UID, using a random one: $uid")
                 component.add<CalendarComponent>(Uid(uid))
             }
+            val properties = component.propertyList.all
+            val distinct = properties.distinct()
+            if (distinct.size < properties.size) {
+                Logger.log.warning("Dropping ${properties.size - distinct.size} duplicate properties of $componentName")
+                component.propertyList = PropertyList(distinct)
+            }
+        }
         return calendar
     }
 
