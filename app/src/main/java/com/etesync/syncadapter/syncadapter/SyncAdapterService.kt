@@ -38,6 +38,7 @@ import com.etesync.syncadapter.model.JournalModel
 import com.etesync.syncadapter.ui.DebugInfoActivity
 import com.etesync.syncadapter.ui.PermissionsActivity
 import com.etesync.syncadapter.utils.NotificationUtils
+import com.etesync.syncadapter.utils.defaultSharedPreferences
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.lang.Math.abs
 import java.util.*
@@ -115,6 +116,7 @@ abstract class SyncAdapterService : Service() {
 
             try {
                 onPerformSyncDo(account, extras, authority, provider, syncResult)
+                context.defaultSharedPreferences.edit().remove(permissionNotifiedKey(authority)).apply()
             } catch (e: SecurityException) {
                 // Shouldn't be needed - not sure why it doesn't fail
                 onSecurityException(account, extras, authority, syncResult)
@@ -162,6 +164,12 @@ abstract class SyncAdapterService : Service() {
             Logger.log.log(Level.WARNING, "Security exception when opening content provider for $authority")
             syncResult.databaseError = true
 
+            // permissions may have been denied on purpose, so only notify until a sync succeeds again
+            val prefs = context.defaultSharedPreferences
+            if (prefs.getBoolean(permissionNotifiedKey(authority), false))
+                return
+            prefs.edit().putBoolean(permissionNotifiedKey(authority), true).apply()
+
             val intent = Intent(context, PermissionsActivity::class.java)
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -176,6 +184,8 @@ abstract class SyncAdapterService : Service() {
             val nm = NotificationManagerCompat.from(context)
             nm.notify(Constants.NOTIFICATION_PERMISSIONS, notify)
         }
+
+        private fun permissionNotifiedKey(authority: String) = "permission_notified_$authority"
 
         protected fun checkSyncConditions(settings: AccountSettings): Boolean {
             if (settings.syncWifiOnly) {
