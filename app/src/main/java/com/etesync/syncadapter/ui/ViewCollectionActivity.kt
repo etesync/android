@@ -40,7 +40,6 @@ import com.etesync.syncadapter.utils.HintManager
 import com.etesync.syncadapter.utils.ShowcaseBuilder
 import com.etesync.syncadapter.utils.TaskProviderHandling
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import tourguide.tourguide.ToolTip
 import java.io.FileNotFoundException
 import java.util.*
 
@@ -117,11 +116,7 @@ class ViewCollectionActivity : BaseActivity(), Refreshable {
 
         val title = findViewById<View>(R.id.display_name) as TextView
         if (!HintManager.getHintSeen(this, HINT_IMPORT)) {
-            val tourGuide = ShowcaseBuilder.getBuilder(this)
-                    .setToolTip(ToolTip().setTitle(getString(R.string.tourguide_title)).setDescription(getString(R.string.account_showcase_import)).setGravity(Gravity.BOTTOM))
-                    .setPointer(null)
-            tourGuide.mOverlay.setHoleRadius(0)
-            tourGuide.playOn(title)
+            ShowcaseBuilder.show(this, title, getString(R.string.account_showcase_import))
             HintManager.setHintSeen(this, HINT_IMPORT, true)
         }
 
