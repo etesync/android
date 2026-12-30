@@ -111,7 +111,7 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
     implementation "com.etesync:journalmanager:1.1.1"
-    def etebaseVersion = '2.4.1'
+    def etebaseVersion = '2.5.0'
     implementation "com.etebase:client:$etebaseVersion"
 
     // newer ACRA versions need Kotlin >= 1.9

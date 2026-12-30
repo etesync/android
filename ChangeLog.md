@@ -14,6 +14,7 @@
 * Notify about missing permissions only once.
 * Upload changes to contact group memberships right away.
 * Fix crashes when removing an account.
+* Fix saving items with long repeated content, which couldn't be read back afterwards.
 * Update the LineageOS check.
 * Screen readers: read the FAQ's toolbar before the page.
 * Move to synctools, the successor of the calendar and contacts libraries, and update the other dependencies. Data stored by older versions is kept as is, and isn't uploaded again.
