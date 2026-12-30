@@ -52,6 +52,7 @@ class SignupFragment : Fragment() {
     internal lateinit var editUserName: TextInputLayout
     internal lateinit var editEmail: TextInputLayout
     internal lateinit var editPassword: TextInputLayout
+    internal lateinit var editPasswordConfirm: TextInputLayout
 
     internal lateinit var showAdvanced: CheckedTextView
     internal lateinit var customServer: TextInputEditText
@@ -63,6 +64,7 @@ class SignupFragment : Fragment() {
         editUserName = v.findViewById(R.id.user_name)
         editEmail = v.findViewById(R.id.email)
         editPassword = v.findViewById(R.id.url_password)
+        editPasswordConfirm = v.findViewById(R.id.password_confirm)
         showAdvanced = v.findViewById(R.id.show_advanced)
         customServer = v.findViewById(R.id.custom_server)
         v.findViewById<TextView>(R.id.trial_notice).setOnClickListener {
@@ -130,6 +132,13 @@ class SignupFragment : Fragment() {
             valid = false
         } else {
             editPassword.error = null
+        }
+
+        if (editPasswordConfirm.editText?.text.toString() != password) {
+            editPasswordConfirm.error = getString(R.string.signup_password_mismatch)
+            valid = false
+        } else {
+            editPasswordConfirm.error = null
         }
 
         var uri: URI? = null
