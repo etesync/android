@@ -401,15 +401,11 @@ class ContactSyncTest : SyncTestBase() {
         assertEquals("Made on the phone", group.displayName)
         assertEquals(setOf(contactUid), group.members)
 
-        // a group whose members changed is only marked dirty after the sync picked what to upload,
-        // so it goes up with the next sync (as it always did)
         userRemoveFromGroup(contactId, groupId)
-        syncContacts()
         syncContacts()
         assertEquals(emptySet<String>(), remoteContacts(addressBook).values.single { it.group }.members)
 
         userAddToGroup(contactId, groupId)
-        syncContacts()
         syncContacts()
         assertEquals(setOf(contactUid), remoteContacts(addressBook).values.single { it.group }.members)
 
