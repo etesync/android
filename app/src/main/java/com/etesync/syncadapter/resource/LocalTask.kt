@@ -19,7 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.util.*
 import java.util.logging.Level
 
-class LocalTask : AndroidTask, LocalResource<Task> {
+class LocalTask : DmfsTask, LocalResource<Task> {
     companion object {
         internal const val COLUMN_ETAG = TaskContract.Tasks.SYNC1
         internal const val COLUMN_UID = TaskContract.Tasks.SYNC2
@@ -48,14 +48,13 @@ class LocalTask : AndroidTask, LocalResource<Task> {
     val uuid: String?
         get() = task?.uid
 
-    constructor(taskList: AndroidTaskList<*>, task: Task, fileName: String?, eTag: String?)
+    constructor(taskList: DmfsTaskList<DmfsTask>, task: Task, fileName: String?, eTag: String?)
             : super(taskList, task) {
         this.fileName = fileName
         this.eTag = eTag
     }
 
-    private constructor(taskList: AndroidTaskList<*>, values: ContentValues): super(taskList) {
-        id = values.getAsLong(TaskContract.Tasks._ID)
+    private constructor(taskList: DmfsTaskList<DmfsTask>, values: ContentValues): super(taskList, values) {
         fileName = values.getAsString(TaskContract.Tasks._SYNC_ID)
         eTag = values.getAsString(COLUMN_ETAG)
     }
@@ -95,7 +94,7 @@ class LocalTask : AndroidTask, LocalResource<Task> {
 
     override fun legacyPrepareForUpload(fileName_: String?) {
         var uid: String? = null
-        val c = taskList.provider.client.query(taskSyncURI(), arrayOf(COLUMN_UID), null, null, null)!!
+        val c = taskList.provider.query(taskSyncURI(), arrayOf(COLUMN_UID), null, null, null)!!
         if (c.moveToNext())
             uid = c.getString(0)
         if (uid == null)
@@ -107,7 +106,7 @@ class LocalTask : AndroidTask, LocalResource<Task> {
         val values = ContentValues(2)
         values.put(TaskContract.Tasks._SYNC_ID, fileName)
         values.put(COLUMN_UID, uid)
-        taskList.provider.client.update(taskSyncURI(), values, null, null)
+        taskList.provider.update(taskSyncURI(), values, null, null)
 
         this.fileName = fileName
         val task = this.task
@@ -119,7 +118,7 @@ class LocalTask : AndroidTask, LocalResource<Task> {
         val values = ContentValues(2)
         values.put(TaskContract.Tasks._SYNC_ID, fileName)
         values.put(COLUMN_UID, uid)
-        taskList.provider.client.update(taskSyncURI(), values, null, null)
+        taskList.provider.update(taskSyncURI(), values, null, null)
 
         task?.uid = uid
         this.fileName = fileName
@@ -128,7 +127,7 @@ class LocalTask : AndroidTask, LocalResource<Task> {
     override fun resetDeleted() {
         val values = ContentValues(1)
         values.put(TaskContract.Tasks._DELETED, 0)
-        taskList.provider.client.update(taskSyncURI(), values, null, null)
+        taskList.provider.update(taskSyncURI(), values, null, null)
     }
 
     override fun clearDirty(eTag: String?) {
@@ -139,14 +138,14 @@ class LocalTask : AndroidTask, LocalResource<Task> {
         }
         if (task != null)
             values.put(COLUMN_SEQUENCE, task?.sequence)
-        taskList.provider.client.update(taskSyncURI(), values, null, null)
+        taskList.provider.update(taskSyncURI(), values, null, null)
 
         this.eTag = eTag
     }
 
 
-    object Factory: AndroidTaskFactory<LocalTask> {
-        override fun fromProvider(taskList: AndroidTaskList<*>, values: ContentValues) =
+    object Factory: DmfsTaskFactory<LocalTask> {
+        override fun fromProvider(taskList: DmfsTaskList<DmfsTask>, values: ContentValues) =
                 LocalTask(taskList, values)
     }
 }

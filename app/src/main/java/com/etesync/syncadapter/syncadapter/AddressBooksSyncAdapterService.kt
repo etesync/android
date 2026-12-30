@@ -73,8 +73,6 @@ class AddressBooksSyncAdapterService : SyncAdapterService() {
             val etebaseLocalCache = EtebaseLocalCache.getInstance(context, account.name)
             val collections: List<CachedCollection>
             synchronized(etebaseLocalCache) {
-                // Close the client so cert4android's CustomCertManager unbinds its service
-                // (otherwise the ServiceConnection leaks on every address-book sync).
                 HttpClient.Builder(context, settings).setForeground(false).build().use { httpClient ->
                     val etebase = EtebaseLocalCache.getEtebase(context, httpClient.okHttpClient, settings)
                     val colMgr = etebase.collectionManager

@@ -21,7 +21,6 @@ import android.provider.ContactsContract.Groups
 import android.provider.ContactsContract.RawContacts.Data
 import android.text.TextUtils
 import at.bitfire.vcard4android.*
-import at.bitfire.vcard4android.GroupMethod.GROUP_VCARDS
 import com.etesync.syncadapter.log.Logger
 import ezvcard.VCardVersion
 import java.io.ByteArrayOutputStream
@@ -63,7 +62,7 @@ class LocalGroup : AndroidGroup, LocalAddress {
 
                     // insert memberships
                     val membersIds = members.map {uid ->
-                        Constants.log.fine("Assigning member: $uid")
+                        Logger.log.fine("Assigning member: $uid")
                         val contact = addressBook.findByUid(uid) as LocalContact?
                         if (contact != null) contact.id else null
                     }.filterNotNull()
@@ -84,13 +83,12 @@ class LocalGroup : AndroidGroup, LocalAddress {
 
     override val content: String
         get() {
-            val contact: Contact
-            contact = this.contact!!
+            val contact = getContact()
 
             Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid", contact)
 
             val os = ByteArrayOutputStream()
-            contact.write(VCardVersion.V4_0, GROUP_VCARDS, os)
+            contact.writeVCard(VCardVersion.V4_0, os)
 
             return os.toString()
         }
@@ -109,7 +107,7 @@ class LocalGroup : AndroidGroup, LocalAddress {
 
         val members = Parcel.obtain()
         try {
-            members.writeStringList(contact?.members)
+            members.writeStringList(ArrayList(getContact().members))
             values.put(COLUMN_PENDING_MEMBERS, members.marshall())
         } finally {
             members.recycle()
@@ -172,7 +170,7 @@ class LocalGroup : AndroidGroup, LocalAddress {
         values.put(AndroidGroup.COLUMN_UID, uid)
         addressBook.provider?.update(groupSyncUri(), values, null, null)
 
-        contact?.uid = uid
+        getContact().uid = uid
         this.fileName = fileName
     }
 
@@ -185,7 +183,7 @@ class LocalGroup : AndroidGroup, LocalAddress {
     private fun setMembers(batch: BatchOperation, members: List<Long>) {
         val id = id!!
         val addressBook = this.addressBook as LocalAddressBook
-        Constants.log.fine("Assigning members to group $id")
+        Logger.log.fine("Assigning members to group $id")
 
         // required for workaround for Android 7 which sets DIRTY flag when only meta-data is changed
         val changeContactIDs = HashSet<Long>()
@@ -198,17 +196,17 @@ class LocalGroup : AndroidGroup, LocalAddress {
 
         // insert memberships
         for (memberId in members) {
-            Constants.log.fine("Assigning member: $memberId")
-            addressBook.findContactByID(memberId).let { member ->
+            Logger.log.fine("Assigning member: $memberId")
+            addressBook.findContactById(memberId).let { member ->
                 member.addToGroup(batch, id)
                 changeContactIDs += member.id!!
-            } ?: Constants.log.warning("Group member not found: $memberId")
+            } ?: Logger.log.warning("Group member not found: $memberId")
         }
 
         if (LocalContact.HASH_HACK)
         // workaround for Android 7 which sets DIRTY flag when only meta-data is changed
             changeContactIDs
-                    .map { addressBook.findContactByID(it) }
+                    .map { addressBook.findContactById(it) }
                     .forEach { it.updateHashCode(batch) }
 
         // remove pending memberships

@@ -38,6 +38,11 @@ import java.io.IOException
 import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.*
+import at.bitfire.ical4android.util.DateUtils as IcalDateUtils
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.Temporal
 
 class CollectionItemFragment : Fragment() {
     private val model: AccountViewModel by activityViewModels()
@@ -135,7 +140,7 @@ class CollectionItemFragment : Fragment() {
             Constants.ETEBASE_TYPE_ADDRESS_BOOK -> {
                 val provider = context.contentResolver.acquireContentProviderClient(ContactsContract.RawContacts.CONTENT_URI)!!
                 val localAddressBook = LocalAddressBook.findByUid(context, provider, account, cachedCol.col.uid)!!
-                val contact = Contact.fromReader(StringReader(cachedItem.content), null)[0]
+                val contact = Contact.fromReader(StringReader(cachedItem.content), false, null)[0]
                 if (contact.group) {
                     // FIXME: not currently supported
                 } else {
@@ -282,7 +287,7 @@ class PrettyFragment : Fragment() {
                     if ((dtStart == null) || (dtEnd == null)) {
                         setTextViewText(view, R.id.when_datetime, getString(R.string.loading_error_title))
                     } else {
-                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, event.isAllDay(), context))
+                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, IcalDateUtils.isDate(event.dtStart), context))
                     }
 
                     setTextViewText(view, R.id.where, event.location)
@@ -378,7 +383,7 @@ class PrettyFragment : Fragment() {
                 val reader = StringReader(content)
 
                 try {
-                    result = Contact.fromReader(reader, null)[0]
+                    result = Contact.fromReader(reader, false, null)[0]
                 } catch (e: IOException) {
                     e.printStackTrace()
                 }
@@ -451,8 +456,8 @@ class PrettyFragment : Fragment() {
         }
 
         // NICKNAME
-        if (contact.nickName != null && !contact.nickName?.values?.isEmpty()!!) {
-            addInfoItem(view.context, aboutCard, getString(R.string.journal_item_nickname), null, contact.nickName?.values!![0])
+        contact.nickName?.property?.values?.firstOrNull()?.let { nickName ->
+            addInfoItem(view.context, aboutCard, getString(R.string.journal_item_nickname), null, nickName)
         }
 
         // ADR
@@ -492,9 +497,11 @@ class PrettyFragment : Fragment() {
         // if (contact.photo != null)
     }
 
-    private fun getDisplayedDate(date: Date?, partialDate: PartialDate?): String? {
+    private fun getDisplayedDate(date: Temporal?, partialDate: PartialDate?): String? {
         if (date != null) {
-            val epochDate = date.time
+            val zone = ZoneId.systemDefault()
+            val localDate = if (date is Instant) date.atZone(zone).toLocalDate() else LocalDate.from(date)
+            val epochDate = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
             return getDisplayedDatetime(epochDate, epochDate, true, context)
         } else if (partialDate != null){
             val formatter = SimpleDateFormat("d MMMM", Locale.getDefault())

@@ -134,7 +134,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         if (!item.isDeleted) {
             val inputReader = StringReader(String(item.content))
 
-            val contacts = Contact.fromReader(inputReader, resourceDownloader)
+            val contacts = Contact.fromReader(inputReader, false, resourceDownloader)
             if (contacts.size == 0) {
                 Logger.log.warning("Received VCard without data, ignoring")
                 return
@@ -158,7 +158,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
     override fun processSyncEntryImpl(cEntry: SyncEntry) {
         val inputReader = StringReader(cEntry.content)
 
-        val contacts = Contact.fromReader(inputReader, resourceDownloader)
+        val contacts = Contact.fromReader(inputReader, false, resourceDownloader)
         if (contacts.size == 0) {
             Logger.log.warning("Received VCard without data, ignoring")
             return
@@ -313,8 +313,6 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
                 return null
             }
 
-            // Close the client so cert4android's CustomCertManager unbinds its service
-            // (otherwise the ServiceConnection leaks for every external resource fetched).
             HttpClient.Builder(context).setForeground(false).build().use { httpClient ->
                 val resourceClient = httpClient.okHttpClient
 

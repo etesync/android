@@ -9,14 +9,15 @@
 package com.etesync.syncadapter.resource
 
 import android.accounts.Account
+import android.content.ContentProviderClient
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.RemoteException
-import at.bitfire.ical4android.AndroidTaskList
-import at.bitfire.ical4android.AndroidTaskListFactory
 import at.bitfire.ical4android.CalendarStorageException
+import at.bitfire.ical4android.DmfsTaskList
+import at.bitfire.ical4android.DmfsTaskListFactory
 import at.bitfire.ical4android.TaskProvider
 import at.bitfire.ical4android.TaskProvider.ProviderName
 import com.etesync.syncadapter.CachedCollection
@@ -26,9 +27,10 @@ import org.dmfs.tasks.contract.TaskContract.Tasks
 
 class LocalTaskList private constructor(
         account: Account,
-        provider: TaskProvider,
+        provider: ContentProviderClient,
+        providerName: ProviderName,
         id: Long
-): AndroidTaskList<LocalTask>(account, provider, LocalTask.Factory, id), LocalCollection<LocalTask> {
+): DmfsTaskList<LocalTask>(account, provider, providerName, LocalTask.Factory, id), LocalCollection<LocalTask> {
     companion object {
         val defaultColor = -0x743cb6     // light green 500
 
@@ -52,7 +54,7 @@ class LocalTaskList private constructor(
             values.put(TaskLists.OWNER, account.name)
             values.put(TaskLists.SYNC_ENABLED, 1)
             values.put(TaskLists.VISIBLE, 1)
-            return create(account, provider, values)
+            return DmfsTaskList.create(account, provider.client, provider.name, values)
         }
 
         fun create(account: Account, provider: TaskProvider, cachedCollection: CachedCollection): Uri {
@@ -60,11 +62,14 @@ class LocalTaskList private constructor(
             values.put(TaskLists.OWNER, account.name)
             values.put(TaskLists.SYNC_ENABLED, 1)
             values.put(TaskLists.VISIBLE, 1)
-            return create(account, provider, values)
+            return DmfsTaskList.create(account, provider.client, provider.name, values)
         }
 
+        fun find(account: Account, provider: TaskProvider, where: String?, whereArgs: Array<String>?): List<LocalTaskList>
+                = DmfsTaskList.find(account, Factory, provider.client, provider.name, where, whereArgs)
+
         fun findByName(account: Account, provider: TaskProvider, factory: Factory, name: String): LocalTaskList?
-                = AndroidTaskList.find(account, provider, factory, TaskLists._SYNC_ID + "==?", arrayOf(name)).firstOrNull()
+                = DmfsTaskList.find(account, factory, provider.client, provider.name, TaskLists._SYNC_ID + "==?", arrayOf(name)).firstOrNull()
 
 
         private fun valuesFromCollectionInfo(journalEntity: JournalEntity, withColor: Boolean): ContentValues {
@@ -132,8 +137,8 @@ class LocalTaskList private constructor(
 
     override fun count(): Long {
         try {
-            val cursor = provider.client.query(
-                    TaskProvider.syncAdapterUri(provider.tasksUri(), account), null,
+            val cursor = provider.query(
+                    tasksSyncUri(), null,
                     Tasks.LIST_ID + "=?", arrayOf(id.toString()), null)
             try {
                 return cursor?.count?.toLong()!!
@@ -146,10 +151,10 @@ class LocalTaskList private constructor(
 
     }
 
-    object Factory: AndroidTaskListFactory<LocalTaskList> {
+    object Factory: DmfsTaskListFactory<LocalTaskList> {
 
-        override fun newInstance(account: Account, provider: TaskProvider, id: Long) =
-                LocalTaskList(account, provider, id)
+        override fun newInstance(account: Account, provider: ContentProviderClient, providerName: ProviderName, id: Long) =
+                LocalTaskList(account, provider, providerName, id)
 
     }
 }

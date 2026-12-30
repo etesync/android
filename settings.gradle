@@ -6,7 +6,19 @@
  * http://www.gnu.org/licenses/gpl.html
  */
 
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 include ':app'
 include ':ical4android'
 include ':vcard4android'
 include ':cert4android'
+
+project(':ical4android').projectDir = file('ical4android/lib')
+project(':vcard4android').projectDir = file('vcard4android/lib')
+project(':cert4android').projectDir = file('cert4android/lib')

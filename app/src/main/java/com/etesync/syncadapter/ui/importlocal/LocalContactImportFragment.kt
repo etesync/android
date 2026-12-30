@@ -153,7 +153,7 @@ class LocalContactImportFragment : Fragment() {
                 result.total = total.toLong()
                 var progress = 0
                 for (currentLocalContact in localContacts) {
-                    val contact = currentLocalContact.contact
+                    val contact = currentLocalContact.getContact()
 
                     try {
                         contact!!
@@ -180,7 +180,7 @@ class LocalContactImportFragment : Fragment() {
                     publishProgress(++progress)
                 }
                 for (currentLocalGroup in localGroups) {
-                    val group = currentLocalGroup.contact
+                    val group = currentLocalGroup.getContact()
 
                     try {
                         val members = currentLocalGroup.getMembers().map {

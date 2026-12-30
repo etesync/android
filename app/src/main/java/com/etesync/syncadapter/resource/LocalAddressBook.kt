@@ -36,6 +36,10 @@ class LocalAddressBook(
         provider: ContentProviderClient?
 ): AndroidAddressBook<LocalContact, LocalGroup>(account, provider, LocalContact.Factory, LocalGroup.Factory), LocalCollection<LocalAddress> {
 
+    var account: Account
+        get() = addressBookAccount
+        set(value) { addressBookAccount = value }
+
     companion object {
         val USER_DATA_MAIN_ACCOUNT_TYPE = "real_account_type"
         val USER_DATA_MAIN_ACCOUNT_NAME = "real_account_name"
@@ -350,7 +354,7 @@ class LocalAddressBook(
     }
 
     override fun findByUid(uid: String): LocalAddress? {
-        val found = findContactByUID(uid)
+        val found = findContactByUid(uid)
         if (found != null) {
             return found
         } else {
@@ -367,10 +371,6 @@ class LocalAddressBook(
             return queryGroups("${AndroidGroup.COLUMN_FILENAME}=?", arrayOf(filename)).firstOrNull()
         }
     }
-
-    fun findGroupById(id: Long): LocalGroup =
-            queryGroups("${Groups._ID}=?", arrayOf(id.toString())).firstOrNull()
-                    ?: throw FileNotFoundException()
 
     override fun count(): Long {
         try {
@@ -409,7 +409,7 @@ class LocalAddressBook(
                 ids += cursor.getLong(0)
         }
 
-        return ids.map { findContactByID(it) }
+        return ids.map { findContactById(it) }
     }
 
 

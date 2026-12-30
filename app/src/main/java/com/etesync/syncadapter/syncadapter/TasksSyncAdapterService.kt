@@ -15,7 +15,6 @@ import android.content.Context
 import android.content.SyncResult
 import android.os.Build
 import android.os.Bundle
-import at.bitfire.ical4android.AndroidTaskList
 import at.bitfire.ical4android.TaskProvider
 import at.bitfire.ical4android.TaskProvider.ProviderName
 import com.etesync.syncadapter.*
@@ -64,7 +63,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
             }
             val principal = accountSettings.uri?.toHttpUrlOrNull()!!
 
-            for (taskList in AndroidTaskList.find(account, taskProvider, LocalTaskList.Factory, "${TaskContract.TaskLists.SYNC_ENABLED}!=0", null)) {
+            for (taskList in LocalTaskList.find(account, taskProvider, "${TaskContract.TaskLists.SYNC_ENABLED}!=0", null)) {
                 Logger.log.info("Synchronizing task list #${taskList.id} [${taskList.syncId}]")
                 TasksSyncManager(context, account, accountSettings, extras, authority, syncResult, taskList, principal).use {
                     it.performSync()
@@ -79,8 +78,6 @@ class TasksSyncAdapterService: SyncAdapterService() {
             val etebaseLocalCache = EtebaseLocalCache.getInstance(context, account.name)
             val collections: List<CachedCollection>
             synchronized(etebaseLocalCache) {
-                // Close the client so cert4android's CustomCertManager unbinds its service
-                // (otherwise the ServiceConnection leaks on every task-list sync).
                 HttpClient.Builder(context, settings).setForeground(false).build().use { httpClient ->
                     val etebase = EtebaseLocalCache.getEtebase(context, httpClient.okHttpClient, settings)
                     val colMgr = etebase.collectionManager
@@ -93,7 +90,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
                 remote[collection.col.uid] = collection
             }
 
-            val local = AndroidTaskList.find(account, provider, LocalTaskList.Factory, null, null)
+            val local = LocalTaskList.find(account, provider, null, null)
 
             val updateColors = settings.manageCalendarColors
 
@@ -136,7 +133,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
                 remote[journalEntity.uid] = journalEntity
             }
 
-            val local = AndroidTaskList.find(account, provider, LocalTaskList.Factory, null, null)
+            val local = LocalTaskList.find(account, provider, null, null)
 
             val updateColors = settings.manageCalendarColors
 

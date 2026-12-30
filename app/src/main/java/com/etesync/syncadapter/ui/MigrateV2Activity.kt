@@ -732,7 +732,7 @@ class MigrateCollectionsDoFragment : DialogFragment() {
                         var lastModified: Long?
                         when (itemInfo.enumType) {
                             CollectionInfo.Type.ADDRESS_BOOK -> {
-                                val contact = Contact.fromReader(inputReader, null)[0]
+                                val contact = Contact.fromReader(inputReader, false, null)[0]
                                 uid = contact.uid
                                 lastModified = null
                             }

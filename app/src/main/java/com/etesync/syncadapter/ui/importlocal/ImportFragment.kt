@@ -305,7 +305,7 @@ class ImportFragment : DialogFragment() {
                 } else if (enumType == CollectionInfo.Type.ADDRESS_BOOK) {
                     val uidToLocalId = HashMap<String?, Long>()
                     val downloader = ContactsSyncManager.ResourceDownloader(context)
-                    val contacts = Contact.fromReader(importReader, downloader)
+                    val contacts = Contact.fromReader(importReader, false, downloader)
 
                     if (contacts.isEmpty()) {
                         Logger.log.warning("Empty/invalid file.")

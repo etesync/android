@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import at.bitfire.ical4android.Event
+import at.bitfire.ical4android.util.DateUtils
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.log.Logger
 import net.fortuna.ical4j.model.property.Attendee
@@ -67,7 +68,7 @@ class EventEmailInvitation constructor(val context: Context, val account: Accoun
     private fun formatEventDates(event: Event): String {
         val locale = Locale.getDefault()
         val timezone = if (event.dtStart?.timeZone != null) event.dtStart?.timeZone else TimeZone.getTimeZone("UTC")
-        val dateFormatString = if (event.isAllDay()) "EEEE, MMM dd" else "EEEE, MMM dd @ hh:mm a"
+        val dateFormatString = if (DateUtils.isDate(event.dtStart)) "EEEE, MMM dd" else "EEEE, MMM dd @ hh:mm a"
         val longDateFormat = SimpleDateFormat(dateFormatString, locale)
         longDateFormat.timeZone = timezone
         val shortDateFormat = SimpleDateFormat("hh:mm a", locale)
@@ -82,7 +83,7 @@ class EventEmailInvitation constructor(val context: Context, val account: Accoun
         cal1.time = startDate
         cal2.time = endDate
         val sameDay = cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) && cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
-        if (sameDay && event.isAllDay()) {
+        if (sameDay && DateUtils.isDate(event.dtStart)) {
             return longDateFormat.format(startDate)
         }
         return if (sameDay)

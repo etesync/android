@@ -712,7 +712,7 @@ constructor(protected val context: Context, protected val account: Account, prot
         } catch (e: Exception) {
             Logger.log.warning("Failed creating local entry ${local.uuid}")
             if (local is LocalContact) {
-                Logger.log.warning("Contact with title ${local.contact?.displayName}")
+                Logger.log.warning("Contact with title ${runCatching { local.getContact().displayName }.getOrNull()}")
             } else if (local is LocalEvent) {
                 Logger.log.warning("Event with title ${local.event?.summary}")
             } else if (local is LocalTask) {
@@ -796,7 +796,7 @@ constructor(protected val context: Context, protected val account: Account, prot
             } catch (e: Exception) {
                 Logger.log.warning("Failed creating local entry ${local.uuid}")
                 if (local is LocalContact) {
-                    Logger.log.warning("Contact with title ${local.contact?.displayName}")
+                    Logger.log.warning("Contact with title ${runCatching { local.getContact().displayName }.getOrNull()}")
                 } else if (local is LocalEvent) {
                     Logger.log.warning("Event with title ${local.event?.summary}")
                 } else if (local is LocalTask) {

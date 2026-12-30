@@ -19,11 +19,13 @@ import android.text.TextUtils
 import at.bitfire.vcard4android.AndroidAddressBook
 import at.bitfire.vcard4android.AndroidContact
 import at.bitfire.vcard4android.AndroidContactFactory
+import at.bitfire.vcard4android.AndroidGroup
 import at.bitfire.vcard4android.BatchOperation
 import at.bitfire.vcard4android.CachedGroupMembership
 import at.bitfire.vcard4android.Contact
 import at.bitfire.vcard4android.ContactsStorageException
-import at.bitfire.vcard4android.GroupMethod.GROUP_VCARDS
+import at.bitfire.vcard4android.contactrow.DataRowBuilder
+import at.bitfire.vcard4android.contactrow.DataRowHandler
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.UnknownProperties
@@ -50,22 +52,38 @@ class LocalContact : AndroidContact, LocalAddress {
     internal val cachedGroupMemberships: MutableSet<Long> = HashSet()
     internal val groupMemberships: MutableSet<Long> = HashSet()
 
+    init {
+        processor.registerHandler(object: DataRowHandler() {
+            override fun forMimeType() = CachedGroupMembership.CONTENT_ITEM_TYPE
+            override fun handle(values: ContentValues, contact: Contact) {
+                cachedGroupMemberships.add(values.getAsLong(CachedGroupMembership.GROUP_ID))
+            }
+        })
+        processor.registerHandler(object: DataRowHandler() {
+            override fun forMimeType() = GroupMembership.CONTENT_ITEM_TYPE
+            override fun handle(values: ContentValues, contact: Contact) {
+                groupMemberships.add(values.getAsLong(GroupMembership.GROUP_ROW_ID))
+            }
+        })
+        processor.registerHandler(UnknownPropertiesHandler)
+        processor.registerBuilderFactory(UnknownPropertiesBuilder.Factory)
+    }
+
     override// The same now
     val uuid: String?
-        get() = contact?.uid
+        get() = getContact().uid
 
     override val isLocalOnly: Boolean
         get() = TextUtils.isEmpty(eTag)
 
     override val content: String
         get() {
-            val contact: Contact
-            contact = this.contact!!
+            val contact = getContact()
 
             Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid", contact)
 
             val os = ByteArrayOutputStream()
-            contact.write(VCardVersion.V4_0, GROUP_VCARDS, os)
+            contact.writeVCard(VCardVersion.V4_0, os)
 
             return os.toString()
         }
@@ -125,33 +143,8 @@ class LocalContact : AndroidContact, LocalAddress {
         values.put(AndroidContact.COLUMN_UID, uid)
         addressBook.provider?.update(rawContactSyncURI(), values, null, null)
 
-        contact?.uid = uid
+        getContact().uid = uid
         this.fileName = fileName
-    }
-
-    override fun populateData(mimeType: String, row: ContentValues) {
-        when (mimeType) {
-            CachedGroupMembership.CONTENT_ITEM_TYPE -> cachedGroupMemberships.add(row.getAsLong(CachedGroupMembership.GROUP_ID))
-            GroupMembership.CONTENT_ITEM_TYPE -> groupMemberships.add(row.getAsLong(GroupMembership.GROUP_ROW_ID))
-            UnknownProperties.CONTENT_ITEM_TYPE -> contact?.unknownProperties = row.getAsString(UnknownProperties.UNKNOWN_PROPERTIES)
-        }
-    }
-
-    override fun insertDataRows(batch: BatchOperation) {
-        super.insertDataRows(batch)
-
-        if (contact?.unknownProperties != null) {
-            var builder = BatchOperation.CpoBuilder.newInsert(dataSyncURI())
-            if (id == null) {
-                builder = builder.withValue(UnknownProperties.RAW_CONTACT_ID, 0)
-            } else {
-                builder = builder.withValue(UnknownProperties.RAW_CONTACT_ID, id)
-            }
-            builder.withValue(UnknownProperties.MIMETYPE, UnknownProperties.CONTENT_ITEM_TYPE)
-                    .withValue(UnknownProperties.UNKNOWN_PROPERTIES, contact?.unknownProperties)
-            batch.enqueue(builder)
-        }
-
     }
 
     fun updateAsDirty(contact: Contact): Uri {
@@ -179,10 +172,10 @@ class LocalContact : AndroidContact, LocalAddress {
             throw IllegalStateException("dataHashCode() should not be called on Android != 7")
 
         // reset contact so that getContact() reads from database
-        contact = null
+        _contact = null
 
         // groupMemberships is filled by getContact()
-        val dataHash = contact!!.hashCode()
+        val dataHash = getContact().hashCode()
         val groupHash = groupMemberships.hashCode()
         Logger.log.finest("Calculated data hash = $dataHash, group memberships hash = $groupHash")
         return dataHash xor groupHash
@@ -256,7 +249,7 @@ class LocalContact : AndroidContact, LocalAddress {
      * @throws FileNotFoundException      if the current contact can't be found
      */
     fun getCachedGroupMemberships(): Set<Long> {
-        contact
+        getContact()
         return cachedGroupMemberships
     }
 
@@ -267,15 +260,37 @@ class LocalContact : AndroidContact, LocalAddress {
      * @throws FileNotFoundException      if the current contact can't be found
      */
     fun getGroupMemberships(): Set<Long> {
-        contact
+        getContact()
         return groupMemberships
+    }
+
+
+    private object UnknownPropertiesHandler: DataRowHandler() {
+        override fun forMimeType() = UnknownProperties.CONTENT_ITEM_TYPE
+        override fun handle(values: ContentValues, contact: Contact) {
+            contact.unknownProperties = values.getAsString(UnknownProperties.UNKNOWN_PROPERTIES)
+        }
+    }
+
+    private class UnknownPropertiesBuilder(dataRowUri: Uri, rawContactId: Long?, contact: Contact, readOnly: Boolean)
+        : DataRowBuilder(Factory.mimeType(), dataRowUri, rawContactId, contact, readOnly) {
+
+        override fun build() =
+            contact.unknownProperties?.let { listOf(newDataRow().withValue(UnknownProperties.UNKNOWN_PROPERTIES, it)) }
+                ?: emptyList()
+
+        object Factory: DataRowBuilder.Factory<UnknownPropertiesBuilder> {
+            override fun mimeType() = UnknownProperties.CONTENT_ITEM_TYPE
+            override fun newInstance(dataRowUri: Uri, rawContactId: Long?, contact: Contact, readOnly: Boolean) =
+                UnknownPropertiesBuilder(dataRowUri, rawContactId, contact, readOnly)
+        }
     }
 
 
     // factory
 
     object Factory: AndroidContactFactory<LocalContact> {
-        override fun fromProvider(addressBook: AndroidAddressBook<LocalContact, *>, values: ContentValues) =
+        override fun fromProvider(addressBook: AndroidAddressBook<LocalContact, out AndroidGroup>, values: ContentValues) =
                 LocalContact(addressBook, values)
     }
 }

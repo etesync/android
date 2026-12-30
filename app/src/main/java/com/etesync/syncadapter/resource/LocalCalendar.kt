@@ -17,6 +17,8 @@ import android.os.RemoteException
 import android.provider.CalendarContract
 import android.provider.CalendarContract.*
 import at.bitfire.ical4android.*
+import at.bitfire.ical4android.util.DateUtils
+import at.bitfire.ical4android.util.MiscUtils.asSyncAdapter
 import com.etebase.client.CollectionAccessLevel
 import com.etesync.syncadapter.CachedCollection
 import com.etesync.syncadapter.log.Logger
@@ -104,7 +106,7 @@ class LocalCalendar private constructor(
             info.timeZone?.let { tzData ->
                 try {
                     val timeZone = DateUtils.parseVTimeZone(tzData)
-                    timeZone.timeZoneId?.let { tzId ->
+                    timeZone?.timeZoneId?.let { tzId ->
                         values.put(Calendars.CALENDAR_TIME_ZONE, DateUtils.findAndroidTimezoneID(tzId.value))
                     }
                 } catch(e: IllegalArgumentException) {
@@ -190,7 +192,7 @@ class LocalCalendar private constructor(
         Logger.log.info("Processing deleted exceptions")
         try {
             val cursor = provider.query(
-                    syncAdapterURI(Events.CONTENT_URI),
+                    Events.CONTENT_URI.asSyncAdapter(account),
                     arrayOf(Events._ID, Events.ORIGINAL_ID, LocalEvent.COLUMN_SEQUENCE),
                     Events.DELETED + "!=0 AND " + Events.ORIGINAL_ID + " IS NOT NULL", null, null)
             while (cursor != null && cursor.moveToNext()) {
@@ -201,7 +203,7 @@ class LocalCalendar private constructor(
 
                 // get original event's SEQUENCE
                 val cursor2 = provider.query(
-                        syncAdapterURI(ContentUris.withAppendedId(Events.CONTENT_URI, originalID)),
+                        ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account),
                         arrayOf(LocalEvent.COLUMN_SEQUENCE), null, null, null)
                 val originalSequence = if (cursor2 == null || cursor2.isNull(0)) 0 else cursor2.getInt(0)
 
@@ -209,13 +211,13 @@ class LocalCalendar private constructor(
                 val batch = BatchOperation(provider)
                 // re-schedule original event and set it to DIRTY
                 batch.enqueue(
-                        BatchOperation.CpoBuilder.newUpdate(syncAdapterURI(ContentUris.withAppendedId(Events.CONTENT_URI, originalID)))
+                        BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account))
                                 .withValue(LocalEvent.COLUMN_SEQUENCE, originalSequence + 1)
                                 .withValue(Events.DIRTY, 1)
                 )
                 // remove exception
                 batch.enqueue(
-                        BatchOperation.CpoBuilder.newDelete(syncAdapterURI(ContentUris.withAppendedId(Events.CONTENT_URI, id)))
+                        BatchOperation.CpoBuilder.newDelete(ContentUris.withAppendedId(Events.CONTENT_URI, id).asSyncAdapter(account))
                 )
                 batch.commit()
             }
@@ -228,7 +230,7 @@ class LocalCalendar private constructor(
         Logger.log.info("Processing dirty exceptions")
         try {
             val cursor = provider.query(
-                    syncAdapterURI(Events.CONTENT_URI),
+                    Events.CONTENT_URI.asSyncAdapter(account),
                     arrayOf(Events._ID, Events.ORIGINAL_ID, LocalEvent.COLUMN_SEQUENCE),
                     Events.DIRTY + "!=0 AND " + Events.ORIGINAL_ID + " IS NOT NULL", null, null)
             while (cursor != null && cursor.moveToNext()) {
@@ -240,11 +242,11 @@ class LocalCalendar private constructor(
 
                 val batch = BatchOperation(provider)
                 // original event to DIRTY
-                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(syncAdapterURI(ContentUris.withAppendedId(Events.CONTENT_URI, originalID)))
+                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, originalID).asSyncAdapter(account))
                                 .withValue(Events.DIRTY, 1)
                 )
                 // increase SEQUENCE and set DIRTY to 0
-                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(syncAdapterURI(ContentUris.withAppendedId(Events.CONTENT_URI, id)))
+                batch.enqueue(BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, id).asSyncAdapter(account))
                                 .withValue(LocalEvent.COLUMN_SEQUENCE, sequence + 1)
                                 .withValue(Events.DIRTY, 0)
                 )
@@ -260,7 +262,7 @@ class LocalCalendar private constructor(
     override fun count(): Long {
         try {
             val cursor = provider.query(
-                    syncAdapterURI(Events.CONTENT_URI), null,
+                    Events.CONTENT_URI.asSyncAdapter(account), null,
                     Events.CALENDAR_ID + "=?", arrayOf(id.toString()), null)
             try {
                 return cursor?.count?.toLong()!!
@@ -285,7 +287,7 @@ class LocalCalendar private constructor(
         val values = ContentValues(1)
         values.put(LocalEvent.COLUMN_ETAG, newEtag)
         try {
-            val fixed = provider.update(syncAdapterURI(Events.CONTENT_URI),
+            val fixed = provider.update(Events.CONTENT_URI.asSyncAdapter(account),
                     values, where, whereArgs)
             Logger.log.info("Fixed entries: " + fixed.toString())
         } catch (e: RemoteException) {

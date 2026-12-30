@@ -12,6 +12,7 @@ import android.content.Context
 import android.os.Build
 import android.security.KeyChain
 import at.bitfire.cert4android.CustomCertManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.ServiceDB
 import com.etesync.syncadapter.model.Settings
@@ -58,7 +59,6 @@ class HttpClient private constructor(
 
     override fun close() {
         okHttpClient.cache?.close()
-        certManager?.close()
     }
 
     class Builder(
@@ -67,6 +67,7 @@ class HttpClient private constructor(
             val logger: java.util.logging.Logger = Logger.log
     ) {
         private var certManager: CustomCertManager? = null
+        private val appInForeground = MutableStateFlow(true)
         private var certificateAlias: String? = null
 
         private val orig = sharedClient.newBuilder()
@@ -109,8 +110,8 @@ class HttpClient private constructor(
                 }
 
                 //if (BuildConfig.customCerts)
-                    customCertManager(CustomCertManager(context, true,
-                            !(settings.getBoolean(App.DISTRUST_SYSTEM_CERTIFICATES,false)), true))
+                    customCertManager(CustomCertManager(context,
+                            !(settings.getBoolean(App.DISTRUST_SYSTEM_CERTIFICATES,false)), appInForeground))
 
                 dbHelper.close()
             }
@@ -148,7 +149,7 @@ class HttpClient private constructor(
             certManager = manager
         }
         fun setForeground(foreground: Boolean): Builder {
-            certManager?.appInForeground = foreground
+            appInForeground.value = foreground
             return this
         }
 
@@ -190,7 +191,7 @@ class HttpClient private constructor(
                 factory.trustManagers.first() as X509TrustManager
             }()
 
-            val hostnameVerifier = certManager?.hostnameVerifier(OkHostnameVerifier)
+            val hostnameVerifier = certManager?.HostnameVerifier(OkHostnameVerifier)
                     ?: OkHostnameVerifier
 
             var keyManager: KeyManager? = null

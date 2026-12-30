@@ -15,7 +15,7 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
 import android.text.TextUtils
 import at.bitfire.ical4android.*
-import at.bitfire.ical4android.Ical4Android.ical4jVersion
+import at.bitfire.ical4android.ical4jVersion
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.log.Logger
 import net.fortuna.ical4j.model.component.VAlarm

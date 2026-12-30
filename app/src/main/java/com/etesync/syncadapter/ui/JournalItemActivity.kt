@@ -41,6 +41,11 @@ import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Job
+import at.bitfire.ical4android.util.DateUtils as IcalDateUtils
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.Temporal
 
 class JournalItemActivity : BaseActivity(), Refreshable {
     private var journalEntity: JournalEntity? = null
@@ -135,7 +140,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
             CollectionInfo.Type.ADDRESS_BOOK -> {
                 val provider = contentResolver.acquireContentProviderClient(ContactsContract.RawContacts.CONTENT_URI)!!
                 val localAddressBook = LocalAddressBook.findByUid(this, provider, account, info.uid!!)!!
-                val contact = Contact.fromReader(StringReader(syncEntry.content), null)[0]
+                val contact = Contact.fromReader(StringReader(syncEntry.content), false, null)[0]
                 if (contact.group) {
                     // FIXME: not currently supported
                 } else {
@@ -277,7 +282,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
                     if ((dtStart == null) || (dtEnd == null)) {
                         setTextViewText(view, R.id.when_datetime, getString(R.string.loading_error_title))
                     } else {
-                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, event.isAllDay(), context))
+                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, IcalDateUtils.isDate(event.dtStart), context))
                     }
 
                     setTextViewText(view, R.id.where, event.location)
@@ -373,7 +378,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
                     val reader = StringReader(syncEntry.content)
 
                     try {
-                        contact = Contact.fromReader(reader, null)[0]
+                        contact = Contact.fromReader(reader, false, null)[0]
                     } catch (e: IOException) {
                         e.printStackTrace()
                     }
@@ -446,8 +451,8 @@ class JournalItemActivity : BaseActivity(), Refreshable {
             }
 
             // NICKNAME
-            if (contact.nickName != null && !contact.nickName?.values?.isEmpty()!!) {
-                addInfoItem(view.context, aboutCard, getString(R.string.journal_item_nickname), null, contact.nickName?.values!![0])
+            contact.nickName?.property?.values?.firstOrNull()?.let { nickName ->
+                addInfoItem(view.context, aboutCard, getString(R.string.journal_item_nickname), null, nickName)
             }
 
             // ADR
@@ -487,9 +492,11 @@ class JournalItemActivity : BaseActivity(), Refreshable {
             // if (contact.photo != null)
         }
 
-        private fun getDisplayedDate(date: Date?, partialDate: PartialDate?): String? {
+        private fun getDisplayedDate(date: Temporal?, partialDate: PartialDate?): String? {
             if (date != null) {
-                val epochDate = date.time
+                val zone = ZoneId.systemDefault()
+                val localDate = if (date is Instant) date.atZone(zone).toLocalDate() else LocalDate.from(date)
+                val epochDate = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
                 return getDisplayedDatetime(epochDate, epochDate, true, context)
             } else if (partialDate != null){
                 val formatter = SimpleDateFormat("d MMMM", Locale.getDefault())

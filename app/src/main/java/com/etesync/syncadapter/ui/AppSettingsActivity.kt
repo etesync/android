@@ -13,7 +13,7 @@ import android.os.AsyncTask
 import android.os.Build
 import android.os.Bundle
 import androidx.preference.*
-import at.bitfire.cert4android.CustomCertManager
+import at.bitfire.cert4android.CustomCertStore
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.BuildConfig
 import com.etesync.syncadapter.R
@@ -189,8 +189,8 @@ class AppSettingsActivity : BaseActivity() {
         }
 
         private fun resetCertificates() {
-            if (CustomCertManager.resetCertificates(requireActivity()))
-                Snackbar.make(requireView(), getString(R.string.app_settings_reset_certificates_success), Snackbar.LENGTH_LONG).show()
+            CustomCertStore.getInstance(requireActivity()).clearUserDecisions()
+            Snackbar.make(requireView(), getString(R.string.app_settings_reset_certificates_success), Snackbar.LENGTH_LONG).show()
         }
 
         private inner class LanguageTask internal constructor(private val mListPreference: ListPreference) : AsyncTask<Void, Void, LanguageUtils.LocaleList>() {
