@@ -603,7 +603,9 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
                 } else {
                     EtebaseLocalCache.clearUserCache(this@AccountActivity, account.name)
 
-                    try {
+                    if (settings.etebaseSession == null) {
+                        Logger.log.warning("No Etebase session, removing the account without logging out")
+                    } else try {
                         val httpClient = HttpClient.Builder(this@AccountActivity).build()
                         val etebase = EtebaseLocalCache.getEtebase(this@AccountActivity, httpClient.okHttpClient, settings)
                         etebase.logout()
