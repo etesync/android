@@ -299,10 +299,19 @@ class CalendarSyncTest : SyncTestBase() {
                 generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }.toList()
             }
         }
-        assertEquals(1, context.contentResolver.update(extUri, ContentValues().apply {
+        val rowId = context.contentResolver.query(extUri, arrayOf(ExtendedProperties._ID),
+                "${ExtendedProperties.EVENT_ID}=? AND ${ExtendedProperties.NAME}=?",
+                arrayOf(eventId.toString(), UnknownProperty.CONTENT_ITEM_TYPE), null)!!.use { cursor ->
+            assertTrue(cursor.moveToNext())
+            cursor.getLong(0)
+        }
+        // the provider only updates extended properties by row id
+        val rowUri = ContentUris.withAppendedId(ExtendedProperties.CONTENT_URI, rowId).buildUpon()
+                .encodedQuery(extUri.encodedQuery)
+                .build()
+        assertEquals(1, context.contentResolver.update(rowUri, ContentValues().apply {
             put(ExtendedProperties.NAME, LocalCalendar.LEGACY_UNKNOWN_PROPERTY_NAME)
-        }, "${ExtendedProperties.EVENT_ID}=? AND ${ExtendedProperties.NAME}=?",
-                arrayOf(eventId.toString(), UnknownProperty.CONTENT_ITEM_TYPE)))
+        }, null, null))
 
         syncCalendars()
         assertEquals(listOf(UnknownProperty.CONTENT_ITEM_TYPE), names())

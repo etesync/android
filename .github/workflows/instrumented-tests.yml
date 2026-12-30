@@ -63,6 +63,7 @@ jobs:
         # synctools' AndroidTimeZonesTest resolves every zone id, including ical4j's temporary ones from released registries.
         script: |
           adb install opentasks.apk
+          adb logcat -G 128M
           ./gradlew --continue connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.etebaseServer=http://10.0.2.2:3735 -Pandroid.testInstrumentationRunnerArguments.notClass=at.bitfire.synctools.icalendar.AndroidTimeZonesTest || (adb logcat -d > logcat.txt; exit 1)
 
     - name: Upload test reports
