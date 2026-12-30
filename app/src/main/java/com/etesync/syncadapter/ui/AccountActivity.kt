@@ -59,6 +59,7 @@ import com.google.android.material.snackbar.Snackbar
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.acra.ACRA
 import androidx.lifecycle.viewModelScope
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,6 +119,14 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
         ACRA.getErrorReporter().putCustomData("username", account.name)
 
         setContentView(R.layout.activity_account)
+
+        findViewById<SwipeRefreshLayout>(R.id.swipe_refresh).apply {
+            setOnRefreshListener {
+                requestSync()
+                // the collection cards show their own progress
+                isRefreshing = false
+            }
+        }
 
         val icMenu = ContextCompat.getDrawable(this, R.drawable.ic_menu_light)
 
