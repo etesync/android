@@ -117,8 +117,8 @@ class HttpClient private constructor(
             }
 
             // use account settings for authentication
-            accountSettings?.let {
-                addAuthentication(accountSettings.uri!!.host, accountSettings.authToken)
+            accountSettings?.let { settings ->
+                settings.authToken?.let { addAuthentication(settings.uri!!.host, it) }
             }
         }
 

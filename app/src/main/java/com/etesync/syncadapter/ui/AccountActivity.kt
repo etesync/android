@@ -589,7 +589,7 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 if (settings.isLegacy) {
-                    val authToken = settings.authToken
+                    val authToken = settings.authToken!!
                     val principal = settings.uri?.toHttpUrlOrNull()
 
                     try {
