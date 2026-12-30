@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#121212</color>
+    <color name="surface">#1e1e1e</color>
+    <color name="page_background">#181818</color>
+    <color name="icon_default">#ffffffff</color>
+    <color name="text_default">#ffffffff</color>
+    <color name="infoColor">#1a3a52</color>
+</resources>

@@ -149,6 +149,11 @@ class AppSettingsActivity : BaseActivity() {
             prefChangeNotification.isChecked = requireContext().defaultSharedPreferences.getBoolean(App.CHANGE_NOTIFICATION, true)
 
             initSelectLanguageList()
+
+            (findPreference(App.THEME) as ListPreference).onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+                App.applyTheme(newValue as String)
+                true
+            }
         }
 
         private fun initSelectLanguageList() {

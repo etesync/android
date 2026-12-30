@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.StrictMode
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import at.bitfire.ical4android.AndroidCalendar
 import at.bitfire.ical4android.CalendarStorageException
@@ -35,6 +36,7 @@ import com.etesync.syncadapter.utils.HintManager
 import com.etesync.syncadapter.utils.LanguageUtils
 import com.etesync.syncadapter.utils.NotificationUtils
 import com.etesync.syncadapter.utils.TaskProviderHandling
+import com.etesync.syncadapter.utils.defaultSharedPreferences
 import io.requery.Persistable
 import io.requery.android.sqlite.DatabaseSource
 import io.requery.meta.EntityModel
@@ -82,6 +84,7 @@ class App : Application() {
         addressBooksAuthority = getString(R.string.address_books_authority)
 
         loadLanguage()
+        applyTheme(defaultSharedPreferences.getString(THEME, THEME_SYSTEM))
 
         // don't block UI for some background checks
         applicationScope.launch(Dispatchers.IO) {
@@ -255,6 +258,8 @@ class App : Application() {
         val PREFER_TASKSORG = "preferTasksOrg"
         val FORCE_LANGUAGE = "forceLanguage"
         val CHANGE_NOTIFICATION = "show_change_notification"
+        val THEME = "theme"
+        val THEME_SYSTEM = "system"
 
         val OVERRIDE_PROXY_HOST_DEFAULT = "localhost"
         val OVERRIDE_PROXY_PORT_DEFAULT = 8118
@@ -279,6 +284,14 @@ class App : Application() {
             if (drawableLogo is BitmapDrawable)
                 bitmapLogo = drawableLogo.bitmap
             return bitmapLogo
+        }
+
+        fun applyTheme(theme: String?) {
+            AppCompatDelegate.setDefaultNightMode(when (theme) {
+                "light" -> AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            })
         }
 
         // update from previous account settings

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#eeeeee</color>
+    <color name="surface">#ffffff</color>
+    <color name="page_background">#fafafa</color>
+    <color name="icon_default">#ff000000</color>
+    <color name="text_default">#ff000000</color>
+</resources>

@@ -19,6 +19,14 @@
             android:key="show_change_notification"
             android:title="@string/app_settings_change_notification"/>
 
+        <ListPreference
+            android:key="theme"
+            android:title="@string/app_settings_theme"
+            android:entries="@array/app_settings_theme_entries"
+            android:entryValues="@array/app_settings_theme_values"
+            android:defaultValue="system"
+            android:summary="%s"/>
+
         <Preference
             android:key="reset_hints"
             android:title="@string/app_settings_reset_hints"
