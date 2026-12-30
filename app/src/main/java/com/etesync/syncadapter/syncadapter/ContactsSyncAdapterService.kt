@@ -26,7 +26,7 @@ class ContactsSyncAdapterService : SyncAdapterService() {
     }
 
 
-    private class ContactsSyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
+    internal class ContactsSyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
         override fun onPerformSyncDo(account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, syncResult: SyncResult) {
             val addressBook = LocalAddressBook(context, account, provider)
 

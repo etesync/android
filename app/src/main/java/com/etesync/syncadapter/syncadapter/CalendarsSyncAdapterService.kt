@@ -28,7 +28,7 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
     }
 
 
-    private class SyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
+    internal class SyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
         override fun onPerformSyncDo(account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, syncResult: SyncResult) {
             val settings = AccountSettings(context, account)
             if (!extras.containsKey(ContentResolver.SYNC_EXTRAS_MANUAL) && !checkSyncConditions(settings))

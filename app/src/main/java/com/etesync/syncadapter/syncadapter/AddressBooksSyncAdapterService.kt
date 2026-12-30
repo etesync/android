@@ -32,7 +32,7 @@ class AddressBooksSyncAdapterService : SyncAdapterService() {
     }
 
 
-    private class AddressBooksSyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
+    internal class AddressBooksSyncAdapter(context: Context) : SyncAdapterService.SyncAdapter(context) {
         override fun onPerformSyncDo(account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, syncResult: SyncResult) {
             val contactsProvider = context.contentResolver.acquireContentProviderClient(ContactsContract.AUTHORITY)
             if (contactsProvider == null) {

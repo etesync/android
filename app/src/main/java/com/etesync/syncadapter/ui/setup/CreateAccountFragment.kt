@@ -13,6 +13,7 @@ import android.accounts.AccountManager
 import android.app.Activity
 import android.app.Dialog
 import android.app.ProgressDialog
+import android.content.Context
 import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.fragment.app.DialogFragment
@@ -43,7 +44,7 @@ class CreateAccountFragment : DialogFragment() {
         val config = requireArguments().getSerializable(KEY_CONFIG) as Configuration
 
         val activity = requireActivity()
-        val account = createAccount(config.userName, config)
+        val account = createAccount(requireContext(), config.userName, config)
         if (account != null) {
             activity.setResult(Activity.RESULT_OK)
             startActivity(NewAccountWizardActivity.newIntent(requireContext(), account))
@@ -51,49 +52,49 @@ class CreateAccountFragment : DialogFragment() {
         }
     }
 
-    @Throws(InvalidAccountException::class)
-    protected fun createAccount(accountName: String, config: Configuration): Account? {
-        val account = Account(accountName, App.accountType)
-
-        // create Android account
-        Logger.log.log(Level.INFO, "Creating Android account with initial config", arrayOf(account, config.userName, config.url))
-
-        val accountManager = AccountManager.get(context)
-        if (!accountManager.addAccountExplicitly(account, config.password, null))
-            return null
-
-        AccountSettings.setUserData(accountManager, account, config.url, config.userName)
-
-        // add entries for account to service DB
-        Logger.log.log(Level.INFO, "Writing account configuration to database", config)
-        try {
-            val settings = AccountSettings(requireContext(), account)
-
-            settings.etebaseSession = config.etebaseSession
-
-            // contact sync is automatically enabled by isAlwaysSyncable="true" in res/xml/sync_contacts.xml
-            settings.setSyncInterval(App.addressBooksAuthority, Constants.DEFAULT_SYNC_INTERVAL.toLong())
-
-            // calendar sync is automatically enabled by isAlwaysSyncable="true" in res/xml/sync_contacts.xml
-            settings.setSyncInterval(CalendarContract.AUTHORITY, Constants.DEFAULT_SYNC_INTERVAL.toLong())
-
-            TASK_PROVIDERS.forEach {
-                // enable task sync if OpenTasks is installed
-                // further changes will be handled by PackageChangedReceiver
-                TaskProviderHandling.updateTaskSync(requireContext(), it)
-            }
-
-        } catch (e: InvalidAccountException) {
-            Logger.log.log(Level.SEVERE, "Couldn't access account settings", e)
-            AndroidCompat.removeAccount(accountManager, account)
-            throw e
-        }
-
-        return account
-    }
-
     companion object {
         private val KEY_CONFIG = "config"
+
+        @Throws(InvalidAccountException::class)
+        fun createAccount(context: Context, accountName: String, config: Configuration): Account? {
+            val account = Account(accountName, App.accountType)
+
+            // create Android account
+            Logger.log.log(Level.INFO, "Creating Android account with initial config", arrayOf(account, config.userName, config.url))
+
+            val accountManager = AccountManager.get(context)
+            if (!accountManager.addAccountExplicitly(account, config.password, null))
+                return null
+
+            AccountSettings.setUserData(accountManager, account, config.url, config.userName)
+
+            // add entries for account to service DB
+            Logger.log.log(Level.INFO, "Writing account configuration to database", config)
+            try {
+                val settings = AccountSettings(context, account)
+
+                settings.etebaseSession = config.etebaseSession
+
+                // contact sync is automatically enabled by isAlwaysSyncable="true" in res/xml/sync_contacts.xml
+                settings.setSyncInterval(App.addressBooksAuthority, Constants.DEFAULT_SYNC_INTERVAL.toLong())
+
+                // calendar sync is automatically enabled by isAlwaysSyncable="true" in res/xml/sync_contacts.xml
+                settings.setSyncInterval(CalendarContract.AUTHORITY, Constants.DEFAULT_SYNC_INTERVAL.toLong())
+
+                TASK_PROVIDERS.forEach {
+                    // enable task sync if OpenTasks is installed
+                    // further changes will be handled by PackageChangedReceiver
+                    TaskProviderHandling.updateTaskSync(context, it)
+                }
+
+            } catch (e: InvalidAccountException) {
+                Logger.log.log(Level.SEVERE, "Couldn't access account settings", e)
+                AndroidCompat.removeAccount(accountManager, account)
+                throw e
+            }
+
+            return account
+        }
 
         fun newInstance(config: Configuration): CreateAccountFragment {
             val frag = CreateAccountFragment()
