@@ -47,7 +47,9 @@
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
 
-    <!-- ical4android declares task access permissions -->
+    <!-- synctools declares the task permissions; the app doesn't sync with jtx Board -->
+    <uses-permission android:name="at.techbee.jtx.permission.READ" tools:node="remove"/>
+    <uses-permission android:name="at.techbee.jtx.permission.WRITE" tools:node="remove"/>
 
     <application
         android:name=".App"
