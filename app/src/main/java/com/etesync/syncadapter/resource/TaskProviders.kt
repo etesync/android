@@ -5,7 +5,7 @@ import android.content.Context
 import at.bitfire.synctools.storage.TaskProvider
 import at.bitfire.synctools.storage.TaskProvider.ProviderName
 
-val TASK_PROVIDERS = listOf(ProviderName.OpenTasks, ProviderName.TasksOrg, ProviderName.JtxBoard)
+val TASK_PROVIDERS = listOf(ProviderName.OpenTasks, ProviderName.TasksOrg)
 
 class TaskProviderClient(val name: ProviderName, val client: ContentProviderClient) : AutoCloseable {
 
