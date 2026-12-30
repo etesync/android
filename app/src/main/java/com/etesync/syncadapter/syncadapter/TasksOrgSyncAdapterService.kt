@@ -7,7 +7,7 @@
  */
 package com.etesync.syncadapter.syncadapter
 
-import at.bitfire.ical4android.TaskProvider
+import at.bitfire.synctools.storage.TaskProvider
 
 /**
  * Synchronization manager for CalDAV collections; handles tasks ({@code VTODO}).

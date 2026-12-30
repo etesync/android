@@ -10,7 +10,7 @@ package com.etesync.syncadapter.syncadapter
 import android.accounts.Account
 import android.content.*
 import android.os.Bundle
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.AccountSettings
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.InvalidAccountException
@@ -37,7 +37,7 @@ class ContactsSyncAdapterService : SyncAdapterService() {
                 Logger.log.info("Skipping sync due to invalid account.")
                 Logger.log.info(e.localizedMessage)
                 return
-            } catch (e: ContactsStorageException) {
+            } catch (e: LocalStorageException) {
                 Logger.log.info("Skipping sync due to invalid account.")
                 Logger.log.info(e.localizedMessage)
                 return

@@ -8,181 +8,137 @@
 
 package com.etesync.syncadapter.resource
 
-import android.content.ContentProviderClient
-import android.content.ContentProviderOperation
 import android.content.ContentUris
-import android.content.ContentValues
 import android.net.Uri
-import android.os.Parcel
-import android.os.RemoteException
 import android.provider.ContactsContract
-import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.Groups
-import android.provider.ContactsContract.RawContacts.Data
 import android.text.TextUtils
-import at.bitfire.vcard4android.*
+import androidx.core.content.contentValuesOf
+import at.bitfire.synctools.mapping.contacts.Contact
+import at.bitfire.synctools.storage.BatchOperation
+import at.bitfire.synctools.storage.contacts.AddressContract.CachedGroupMembership
+import at.bitfire.synctools.storage.contacts.AddressContract.GroupColumns
+import at.bitfire.synctools.storage.contacts.AddressContract.asSyncAdapter
+import at.bitfire.synctools.storage.contacts.AndroidGroup
+import at.bitfire.synctools.storage.contacts.ContactsBatchOperation
 import com.etesync.syncadapter.log.Logger
-import ezvcard.VCardVersion
-import java.io.ByteArrayOutputStream
-import java.util.*
+import java.util.UUID
 import java.util.logging.Level
 
-class LocalGroup : AndroidGroup, LocalAddress {
+class LocalGroup(
+        val addressBook: LocalAddressBook,
+        val androidGroup: AndroidGroup
+) : LocalAddress {
     companion object {
-        /** marshalled list of member UIDs, as sent by server  */
-        val COLUMN_PENDING_MEMBERS = Groups.SYNC3
-
         /**
-         * Processes all groups with non-null {@link #COLUMN_PENDING_MEMBERS}: the pending memberships
-         * are (if possible) applied, keeping cached memberships in sync.
-         * @param addressBook    address book to take groups from
+         * Processes all groups with pending members: the memberships of downloaded groups are applied
+         * once all contacts are there, keeping cached memberships in sync. Then the pending members are cleared.
          */
         fun applyPendingMemberships(addressBook: LocalAddressBook) {
-            addressBook.provider!!.query(
-                    addressBook.groupsSyncUri(),
-                    arrayOf(Groups._ID, COLUMN_PENDING_MEMBERS),
-                    "$COLUMN_PENDING_MEMBERS IS NOT NULL", null,
-                    null
-            )?.use { cursor ->
-                val batch = BatchOperation(addressBook.provider as ContentProviderClient)
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-
-                    // extract list of member UIDs
-                    val members = LinkedList<String>()
-                    val raw = cursor.getBlob(1)
-                    val parcel = Parcel.obtain()
-                    try {
-                        parcel.unmarshall(raw, 0, raw.size)
-                        parcel.setDataPosition(0)
-                        parcel.readStringList(members)
-                    } finally {
-                        parcel.recycle()
-                    }
-
-                    // insert memberships
-                    val membersIds = members.map {uid ->
-                        Logger.log.fine("Assigning member: $uid")
-                        val contact = addressBook.findByUid(uid) as LocalContact?
-                        if (contact != null) contact.id else null
-                    }.filterNotNull()
-
-                    val group = addressBook.findGroupById(id)
-                    group.setMembers(batch, membersIds)
-
-                    batch.commit()
+            for (group in addressBook.queryGroups("${GroupColumns.PENDING_MEMBERS} IS NOT NULL", null)) {
+                val membersIds = group.androidGroup.pendingMemberships.mapNotNull { uid ->
+                    Logger.log.fine("Assigning member: $uid")
+                    addressBook.findContactByUid(uid)?.id
                 }
+
+                val batch = ContactsBatchOperation(addressBook.client)
+                group.setMembers(batch, membersIds)
+                batch.commit()
             }
         }
     }
 
-    private var saveAsDirty = false // When true, the resource will be saved as dirty
+    constructor(addressBook: LocalAddressBook, contact: Contact, fileName: String?, eTag: String?)
+            : this(addressBook, AndroidGroup(addressBook.androidAddressBook, contact, fileName, eTag))
+
+    override val id: Long?
+        get() = androidGroup.id
+
+    override val fileName: String?
+        get() = androidGroup.fileName
+
+    override var eTag: String?
+        get() = androidGroup.eTag
+        set(value) { androidGroup.eTag = value }
 
     override val uuid: String?
         get() = fileName
 
-    override val content: String
-        get() {
-            val contact = getContact()
-
-            Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid", contact)
-
-            val os = ByteArrayOutputStream()
-            contact.writeVCard(VCardVersion.V4_0, os)
-
-            return os.toString()
-        }
-
     override val isLocalOnly: Boolean
         get() = TextUtils.isEmpty(eTag)
 
-    constructor(addressBook: AndroidAddressBook<out AndroidContact, LocalGroup>, values: ContentValues)
-            : super(addressBook, values) {}
-
-    constructor(addressBook: AndroidAddressBook<out AndroidContact, LocalGroup>, contact: Contact, fileName: String?, eTag: String?)
-            : super(addressBook, contact, fileName, eTag) {}
-
-    override fun contentValues(): ContentValues  {
-        val values = super.contentValues()
-
-        val members = Parcel.obtain()
-        try {
-            members.writeStringList(ArrayList(getContact().members))
-            values.put(COLUMN_PENDING_MEMBERS, members.marshall())
-        } finally {
-            members.recycle()
+    override val content: String
+        get() {
+            Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid")
+            return ItemParsing.writeContact(getContact())
         }
 
-        if (saveAsDirty) {
-            values.put(Groups.DIRTY, true)
-        }
-        return values
+    override fun getContact(): Contact = androidGroup.getContact()
+
+    fun add(): Uri = androidGroup.add()
+
+    fun update(data: Contact): Uri = androidGroup.update(data)
+
+    override fun delete(): Int {
+        androidGroup.delete()
+        return 1
     }
 
     override fun clearDirty(eTag: String?) {
         val id = requireNotNull(id)
 
-        val values = ContentValues(2)
-        values.put(Groups.DIRTY, 0)
+        val values = contentValuesOf(Groups.DIRTY to 0)
         this.eTag = eTag
-        if (eTag != null) {
-            values.put(AndroidGroup.COLUMN_ETAG, eTag)
-        }
-        update(values)
+        if (eTag != null)
+            values.put(GroupColumns.ETAG, eTag)
+        androidGroup.update(values)
 
         // update cached group memberships
-        val batch = BatchOperation(addressBook.provider!!)
+        val batch = ContactsBatchOperation(addressBook.client)
+        val dataUri = ContactsContract.Data.CONTENT_URI.asSyncAdapter()
 
         // delete cached group memberships
-        batch.enqueue(BatchOperation.CpoBuilder.newDelete(addressBook.syncAdapterURI(ContactsContract.Data.CONTENT_URI))
-                        .withSelection(
-                                CachedGroupMembership.MIMETYPE + "=? AND " + CachedGroupMembership.GROUP_ID + "=?",
-                                arrayOf(CachedGroupMembership.CONTENT_ITEM_TYPE, id.toString())
-                        )
-        )
+        batch += BatchOperation.CpoBuilder.newDelete(dataUri)
+                .withSelection(
+                        CachedGroupMembership.MIMETYPE + "=? AND " + CachedGroupMembership.GROUP_ID + "=?",
+                        arrayOf(CachedGroupMembership.CONTENT_ITEM_TYPE, id.toString())
+                )
 
         // insert updated cached group memberships
         for (member in getMembers())
-            batch.enqueue(BatchOperation.CpoBuilder.newInsert(addressBook.syncAdapterURI(ContactsContract.Data.CONTENT_URI))
-                            .withValue(CachedGroupMembership.MIMETYPE, CachedGroupMembership.CONTENT_ITEM_TYPE)
-                            .withValue(CachedGroupMembership.RAW_CONTACT_ID, member)
-                            .withValue(CachedGroupMembership.GROUP_ID, id)
-            )
+            batch += BatchOperation.CpoBuilder.newInsert(dataUri)
+                    .withValue(CachedGroupMembership.MIMETYPE, CachedGroupMembership.CONTENT_ITEM_TYPE)
+                    .withValue(CachedGroupMembership.RAW_CONTACT_ID, member)
+                    .withValue(CachedGroupMembership.GROUP_ID, id)
 
         batch.commit()
     }
 
-    override fun legacyPrepareForUpload(fileName_: String?) {
+    override fun legacyPrepareForUpload(fileName: String?) {
         val uid = UUID.randomUUID().toString()
-
-        val values = ContentValues(2)
-        val fileName = fileName_ ?: uid
-        values.put(AndroidGroup.COLUMN_FILENAME, fileName)
-        values.put(AndroidGroup.COLUMN_UID, uid)
-        update(values)
-
-        this.fileName = fileName
+        val newFileName = fileName ?: uid
+        androidGroup.update(contentValuesOf(
+                GroupColumns.FILENAME to newFileName,
+                GroupColumns.UID to uid
+        ))
+        androidGroup.fileName = newFileName
     }
 
     override fun prepareForUpload(fileName: String, uid: String) {
-        val values = ContentValues(2)
-        values.put(AndroidGroup.COLUMN_FILENAME, fileName)
-        values.put(AndroidGroup.COLUMN_UID, uid)
-        addressBook.provider?.update(groupSyncUri(), values, null, null)
-
+        androidGroup.update(contentValuesOf(
+                GroupColumns.FILENAME to fileName,
+                GroupColumns.UID to uid
+        ))
         getContact().uid = uid
-        this.fileName = fileName
+        androidGroup.fileName = fileName
     }
 
     override fun resetDeleted() {
-        val values = ContentValues(1)
-        values.put(Groups.DELETED, 0)
-        addressBook.provider!!.update(groupSyncUri(), values, null, null)
+        androidGroup.update(contentValuesOf(Groups.DELETED to 0))
     }
 
-    private fun setMembers(batch: BatchOperation, members: List<Long>) {
+    private fun setMembers(batch: ContactsBatchOperation, members: List<Long>) {
         val id = id!!
-        val addressBook = this.addressBook as LocalAddressBook
         Logger.log.fine("Assigning members to group $id")
 
         // required for workaround for Android 7 which sets DIRTY flag when only meta-data is changed
@@ -197,31 +153,30 @@ class LocalGroup : AndroidGroup, LocalAddress {
         // insert memberships
         for (memberId in members) {
             Logger.log.fine("Assigning member: $memberId")
-            addressBook.findContactById(memberId).let { member ->
+            val member = addressBook.findContactById(memberId)
+            if (member != null) {
                 member.addToGroup(batch, id)
-                changeContactIDs += member.id!!
-            } ?: Logger.log.warning("Group member not found: $memberId")
+                changeContactIDs += memberId
+            } else
+                Logger.log.warning("Group member not found: $memberId")
         }
 
         if (LocalContact.HASH_HACK)
-        // workaround for Android 7 which sets DIRTY flag when only meta-data is changed
+            // workaround for Android 7 which sets DIRTY flag when only meta-data is changed
             changeContactIDs
-                    .map { addressBook.findContactById(it) }
+                    .mapNotNull { addressBook.findContactById(it) }
                     .forEach { it.updateHashCode(batch) }
 
         // remove pending memberships
-        batch.enqueue(BatchOperation.CpoBuilder.newUpdate(addressBook.syncAdapterURI(ContentUris.withAppendedId(Groups.CONTENT_URI, id)))
-                        .withValue(COLUMN_PENDING_MEMBERS, null)
-        )
+        batch += BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(addressBook.androidAddressBook.groupsSyncUri(), id))
+                .withValue(GroupColumns.PENDING_MEMBERS, null)
     }
 
-
     fun updateAsDirty(group: Contact, members: List<Long>): Uri {
-        saveAsDirty = true
+        val ret = update(group)
+        androidGroup.update(contentValuesOf(Groups.DIRTY to 1))
 
-        val ret = this.update(group)
-
-        val batch = BatchOperation(addressBook.provider!!)
+        val batch = ContactsBatchOperation(addressBook.client)
         setMembers(batch, members)
         batch.commit()
 
@@ -229,50 +184,18 @@ class LocalGroup : AndroidGroup, LocalAddress {
     }
 
     fun createAsDirty(members: List<Long>): Uri {
-        saveAsDirty = true
+        val ret = add()
+        androidGroup.update(contentValuesOf(Groups.DIRTY to 1))
 
-        val ret = this.add()
-
-        val batch = BatchOperation(addressBook.provider!!)
+        val batch = ContactsBatchOperation(addressBook.client)
         setMembers(batch, members)
         batch.commit()
 
         return ret
     }
 
-    // helpers
+    /** Lists the raw contact IDs of all members of this group. */
+    internal fun getMembers(): List<Long> = androidGroup.getMembers()
 
-    private fun groupSyncUri(): Uri {
-        val id = requireNotNull(id)
-        return ContentUris.withAppendedId(addressBook.groupsSyncUri(), id)
-    }
-
-    /**
-     * Lists all members of this group.
-     * @return list of all members' raw contact IDs
-     * @throws RemoteException on contact provider errors
-     */
-    internal fun getMembers(): List<Long> {
-        val id = requireNotNull(id)
-        val members = LinkedList<Long>()
-        addressBook.provider!!.query(
-                addressBook.syncAdapterURI(ContactsContract.Data.CONTENT_URI),
-                arrayOf(Data.RAW_CONTACT_ID),
-                "${GroupMembership.MIMETYPE}=? AND ${GroupMembership.GROUP_ROW_ID}=?",
-                arrayOf(GroupMembership.CONTENT_ITEM_TYPE, id.toString()),
-                null
-        )?.use { cursor ->
-            while (cursor.moveToNext())
-                members += cursor.getLong(0)
-        }
-        return members
-    }
-
-
-    // factory
-
-    object Factory: AndroidGroupFactory<LocalGroup> {
-        override fun fromProvider(addressBook: AndroidAddressBook<out AndroidContact, LocalGroup>, values: ContentValues) =
-                LocalGroup(addressBook, values)
-    }
+    override fun toString() = "LocalGroup(id=$id, fileName=$fileName)"
 }

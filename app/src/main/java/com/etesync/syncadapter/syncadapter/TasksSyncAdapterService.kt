@@ -15,8 +15,9 @@ import android.content.Context
 import android.content.SyncResult
 import android.os.Build
 import android.os.Bundle
-import at.bitfire.ical4android.TaskProvider
-import at.bitfire.ical4android.TaskProvider.ProviderName
+import com.etesync.syncadapter.resource.TaskProviderClient
+import at.bitfire.synctools.storage.TaskProvider
+import at.bitfire.synctools.storage.TaskProvider.ProviderName
 import com.etesync.syncadapter.*
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.CollectionInfo
@@ -40,7 +41,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
     ): SyncAdapter(context) {
         override fun onPerformSyncDo(account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, syncResult: SyncResult) {
 
-            val taskProvider = TaskProvider.fromProviderClient(context, name, provider)
+            val taskProvider = TaskProviderClient.fromProviderClient(context, name, provider)
 
             // make sure account can be seen by OpenTasks
             if (Build.VERSION.SDK_INT >= 26)
@@ -73,7 +74,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
             Logger.log.info("Task sync complete")
         }
 
-        private fun updateLocalTaskLists(provider: TaskProvider, account: Account, settings: AccountSettings) {
+        private fun updateLocalTaskLists(provider: TaskProviderClient, account: Account, settings: AccountSettings) {
             val remote = HashMap<String, CachedCollection>()
             val etebaseLocalCache = EtebaseLocalCache.getInstance(context, account.name)
             val collections: List<CachedCollection>
@@ -123,7 +124,7 @@ class TasksSyncAdapterService: SyncAdapterService() {
             }
         }
 
-        private fun legacyUpdateLocalTaskLists(provider: TaskProvider, account: Account, settings: AccountSettings) {
+        private fun legacyUpdateLocalTaskLists(provider: TaskProviderClient, account: Account, settings: AccountSettings) {
             val data = (context.applicationContext as App).data
             var service = JournalModel.Service.fetchOrCreate(data, account.name, CollectionInfo.Type.TASKS)
 

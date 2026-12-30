@@ -12,7 +12,8 @@ import android.content.Context
 import android.os.Build
 import android.security.KeyChain
 import at.bitfire.cert4android.CustomCertManager
-import kotlinx.coroutines.flow.MutableStateFlow
+import at.bitfire.cert4android.CustomCertStore
+import at.bitfire.cert4android.SettingsProvider
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.ServiceDB
 import com.etesync.syncadapter.model.Settings
@@ -67,7 +68,7 @@ class HttpClient private constructor(
             val logger: java.util.logging.Logger = Logger.log
     ) {
         private var certManager: CustomCertManager? = null
-        private val appInForeground = MutableStateFlow(true)
+        private var appInForeground = true
         private var certificateAlias: String? = null
 
         private val orig = sharedClient.newBuilder()
@@ -110,8 +111,11 @@ class HttpClient private constructor(
                 }
 
                 //if (BuildConfig.customCerts)
-                    customCertManager(CustomCertManager(context,
-                            !(settings.getBoolean(App.DISTRUST_SYSTEM_CERTIFICATES,false)), appInForeground))
+                    customCertManager(CustomCertManager(CustomCertStore.getInstance(context), object: SettingsProvider {
+                        override val appInForeground: Boolean?
+                            get() = this@Builder.appInForeground
+                        override val trustSystemCerts = !settings.getBoolean(App.DISTRUST_SYSTEM_CERTIFICATES, false)
+                    }))
 
                 dbHelper.close()
             }
@@ -149,7 +153,7 @@ class HttpClient private constructor(
             certManager = manager
         }
         fun setForeground(foreground: Boolean): Builder {
-            appInForeground.value = foreground
+            appInForeground = foreground
             return this
         }
 

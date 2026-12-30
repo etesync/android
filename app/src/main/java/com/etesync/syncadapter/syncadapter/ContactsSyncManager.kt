@@ -12,10 +12,10 @@ import android.accounts.Account
 import android.content.*
 import android.os.Bundle
 import android.provider.ContactsContract
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.vcard4android.BatchOperation
-import at.bitfire.vcard4android.Contact
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import at.bitfire.synctools.storage.BatchOperation
+import at.bitfire.synctools.storage.contacts.ContactsBatchOperation
+import at.bitfire.synctools.mapping.contacts.Contact
 import com.etesync.journalmanager.Exceptions
 import com.etesync.journalmanager.JournalEntryManager
 import com.etesync.journalmanager.model.SyncEntry
@@ -29,6 +29,7 @@ import com.etesync.syncadapter.model.CollectionInfo
 import com.etesync.syncadapter.resource.LocalAddress
 import com.etesync.syncadapter.resource.LocalAddressBook
 import com.etesync.syncadapter.resource.LocalContact
+import com.etesync.syncadapter.resource.ItemParsing
 import com.etesync.syncadapter.resource.LocalGroup
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -43,7 +44,7 @@ import java.util.logging.Level
  *
  * Synchronization manager for CardDAV collections; handles contacts and groups.
  */
-class ContactsSyncManager @Throws(Exceptions.IntegrityException::class, Exceptions.GenericCryptoException::class, ContactsStorageException::class)
+class ContactsSyncManager @Throws(Exceptions.IntegrityException::class, Exceptions.GenericCryptoException::class, LocalStorageException::class)
 constructor(context: Context, account: Account, settings: AccountSettings, extras: Bundle, authority: String, private val provider: ContentProviderClient, result: SyncResult, localAddressBook: LocalAddressBook, private val remote: HttpUrl) : SyncManager<LocalAddress>(context, account, settings, extras, authority, result, localAddressBook.url, CollectionInfo.Type.ADDRESS_BOOK, localAddressBook.mainAccount.name) {
     private val resourceDownloader: ResourceDownloader
 
@@ -62,11 +63,12 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return Constants.NOTIFICATION_CONTACTS_SYNC
     }
 
-    @Throws(ContactsStorageException::class, CalendarStorageException::class)
+    @Throws(LocalStorageException::class)
     override fun prepare(): Boolean {
         if (!super.prepare())
             return false
         val localAddressBook = localAddressBook()
+        localAddressBook.migrateLegacyData()
 
         if (LocalContact.HASH_HACK) {
             // workaround for Android 7 which sets DIRTY flag when only meta-data is changed
@@ -85,7 +87,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return true
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     override fun prepareDirty() {
         super.prepareDirty()
 
@@ -94,7 +96,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         /* groups as separate VCards: there are group contacts and individual contacts */
 
         // mark groups with changed members as dirty
-        val batch = BatchOperation(addressBook.provider!!)
+        val batch = ContactsBatchOperation(addressBook.client)
         for (contact in addressBook.findDirtyContacts()) {
             try {
                 Logger.log.fine("Looking for changed group memberships of contact " + contact.fileName)
@@ -102,9 +104,8 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
                 val currentGroups = contact.getGroupMemberships()
                 for (groupID in SetUtils.disjunction(cachedGroups, currentGroups)) {
                     Logger.log.fine("Marking group as dirty: " + groupID!!)
-                    batch.enqueue(BatchOperation.CpoBuilder.newUpdate(addressBook.syncAdapterURI(ContentUris.withAppendedId(ContactsContract.Groups.CONTENT_URI, groupID)))
-                                    .withValue(ContactsContract.Groups.DIRTY, 1)
-                    )
+                    batch += BatchOperation.CpoBuilder.newUpdate(ContentUris.withAppendedId(addressBook.androidAddressBook.groupsSyncUri(), groupID))
+                            .withValue(ContactsContract.Groups.DIRTY, 1)
                 }
             } catch (ignored: FileNotFoundException) {
             }
@@ -113,7 +114,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         batch.commit()
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     override fun postProcess() {
         super.postProcess()
         /* VCard4 group handling: there are group contacts and individual contacts */
@@ -134,7 +135,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         if (!item.isDeleted) {
             val inputReader = StringReader(String(item.content))
 
-            val contacts = Contact.fromReader(inputReader, false, resourceDownloader)
+            val contacts = ItemParsing.parseContacts(inputReader, resourceDownloader)
             if (contacts.size == 0) {
                 Logger.log.warning("Received VCard without data, ignoring")
                 return
@@ -154,11 +155,11 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         }
     }
 
-    @Throws(IOException::class, ContactsStorageException::class, CalendarStorageException::class)
+    @Throws(IOException::class, LocalStorageException::class)
     override fun processSyncEntryImpl(cEntry: SyncEntry) {
         val inputReader = StringReader(cEntry.content)
 
-        val contacts = Contact.fromReader(inputReader, false, resourceDownloader)
+        val contacts = ItemParsing.parseContacts(inputReader, resourceDownloader)
         if (contacts.size == 0) {
             Logger.log.warning("Received VCard without data, ignoring")
             return
@@ -206,8 +207,8 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
                 try {
                     local.delete()
                     local = null
-                } catch (e: CalendarStorageException) {
-                    // CalendarStorageException is not used by LocalGroup and LocalContact
+                } catch (e: LocalStorageException) {
+                    // LocalStorageException is not used by LocalGroup and LocalContact
                 }
 
             }
@@ -237,7 +238,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return local
     }
 
-    @Throws(IOException::class, ContactsStorageException::class)
+    @Throws(IOException::class, LocalStorageException::class)
     private fun legacyProcessContact(newData: Contact, _local: LocalAddress?): LocalAddress {
         var local = _local
         val uuid = newData.uid
@@ -264,8 +265,8 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
                 try {
                     local.delete()
                     local = null
-                } catch (e: CalendarStorageException) {
-                    // CalendarStorageException is not used by LocalGroup and LocalContact
+                } catch (e: LocalStorageException) {
+                    // LocalStorageException is not used by LocalGroup and LocalContact
                 }
 
             }
@@ -299,7 +300,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
 
     class ResourceDownloader(internal var context: Context) : Contact.Downloader {
 
-        override fun download(url: String, accepts: String): ByteArray? {
+        override suspend fun download(url: String, accepts: String): ByteArray? {
             val httpUrl = url.toHttpUrlOrNull()
 
             if (httpUrl == null) {

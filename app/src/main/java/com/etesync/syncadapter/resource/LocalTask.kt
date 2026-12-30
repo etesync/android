@@ -8,144 +8,131 @@
 
 package com.etesync.syncadapter.resource
 
-import android.content.ContentProviderOperation
 import android.content.ContentValues
-import android.net.Uri
+import android.content.Entity
 import android.text.TextUtils
-import at.bitfire.ical4android.*
+import androidx.core.content.contentValuesOf
+import at.bitfire.synctools.icalendar.AssociatedTasks
+import at.bitfire.synctools.icalendar.ICalendarGenerator
+import at.bitfire.synctools.icalendar.ical4jVersion
+import at.bitfire.synctools.mapping.tasks.DmfsTaskHandler
+import at.bitfire.synctools.mapping.tasks.SequenceUpdater
+import at.bitfire.synctools.storage.tasks.DmfsTasksContract
+import at.bitfire.synctools.storage.tasks.TaskAndExceptions
+import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.log.Logger
-import org.dmfs.tasks.contract.TaskContract
-import java.io.ByteArrayOutputStream
-import java.util.*
+import net.fortuna.ical4j.model.property.ProdId
+import org.dmfs.tasks.contract.TaskContract.Tasks
+import java.io.StringWriter
+import java.util.UUID
 import java.util.logging.Level
 
-class LocalTask : DmfsTask, LocalResource<Task> {
+class LocalTask(
+    val taskList: LocalTaskList,
+    val androidTask: TaskAndExceptions
+) : LocalResource<AssociatedTasks> {
+
     companion object {
-        internal const val COLUMN_ETAG = TaskContract.Tasks.SYNC1
-        internal const val COLUMN_UID = TaskContract.Tasks.SYNC2
-        internal const val COLUMN_SEQUENCE = TaskContract.Tasks.SYNC3
+        const val COLUMN_ETAG = DmfsTasksContract.COLUMN_ETAG
+        const val COLUMN_UID = Tasks._UID
+        const val COLUMN_SEQUENCE = Tasks.SYNC_VERSION
+
+        val prodId = Constants.PRODID_BASE + " ical4j/" + ical4jVersion
     }
 
-    private var saveAsDirty = false // When true, the resource will be saved as dirty
+    private val mainValues: ContentValues
+        get() = androidTask.main.entityValues
 
-    override var fileName: String? = null
-    var eTag: String? = null
+    val id: Long
+        get() = mainValues.getAsLong(Tasks._ID)
 
-    override val content: String
-        get() {
-            Logger.log.log(Level.FINE, "Preparing upload of task ${fileName} ${task}")
+    override val fileName: String?
+        get() = mainValues.getAsString(Tasks._SYNC_ID)
 
-            val os = ByteArrayOutputStream()
-            task?.write(os)
+    val eTag: String?
+        get() = mainValues.getAsString(COLUMN_ETAG)
 
-            return os.toString()
-        }
+    /**
+     * OpenTasks gives an exception of a recurring task the UID of its main task. ical4android didn't use it for an
+     * exception that was never uploaded, which then got a UID of its own, so that it's a separate item on the server.
+     */
+    override val uuid: String?
+        get() = if (mainValues.getAsLong(Tasks.ORIGINAL_INSTANCE_ID) != null && fileName == null)
+            null
+        else
+            mainValues.getAsString(COLUMN_UID)
+
+    val title: String?
+        get() = mainValues.getAsString(Tasks.TITLE)
 
     override val isLocalOnly: Boolean
         get() = TextUtils.isEmpty(eTag)
 
-    override// Now the same
-    val uuid: String?
-        get() = task?.uid
+    /** SEQUENCE to store after a successful upload, as determined by [increaseSequence] */
+    private var updatedSequence: Int? = null
 
-    constructor(taskList: DmfsTaskList<DmfsTask>, task: Task, fileName: String?, eTag: String?)
-            : super(taskList, task) {
-        this.fileName = fileName
-        this.eTag = eTag
+    /** Increases the SEQUENCE for upload; the new value is stored by [clearDirty]. */
+    fun increaseSequence() {
+        updatedSequence = SequenceUpdater().increaseSequence(androidTask.main)
     }
 
-    private constructor(taskList: DmfsTaskList<DmfsTask>, values: ContentValues): super(taskList, values) {
-        fileName = values.getAsString(TaskContract.Tasks._SYNC_ID)
-        eTag = values.getAsString(COLUMN_ETAG)
+    /** The task as iCalendar components; stores a generated UID so that later uploads use the same one. */
+    fun toAssociatedTasks(): AssociatedTasks {
+        val result = DmfsTaskHandler(ProdId(prodId), taskList.providerName).mapToVToDos(androidTask)
+        if (result.generatedUid)
+            updateMainRow(contentValuesOf(COLUMN_UID to result.uid))
+        return result.associatedTasks
     }
 
+    override val content: String
+        get() {
+            Logger.log.log(Level.FINE, "Preparing upload of task $fileName")
+            val writer = StringWriter()
+            ICalendarGenerator().write(toAssociatedTasks(), writer)
+            return writer.toString()
+        }
 
-    /* process LocalTask-specific fields */
-
-    override fun populateTask(values: ContentValues) {
-        super.populateTask(values)
-        fileName = values.getAsString(TaskContract.Tasks._SYNC_ID)
-        eTag = values.getAsString(COLUMN_ETAG)
-        task?.uid = values.getAsString(COLUMN_UID)
-
-        task?.sequence = values.getAsInteger(COLUMN_SEQUENCE)
+    fun update(data: Entity) {
+        taskList.dmfsTaskList.updateTask(id, data)
     }
 
-    override fun buildTask(builder: BatchOperation.CpoBuilder, update: Boolean) {
-        super.buildTask(builder, update)
-        builder.withValue(TaskContract.Tasks._SYNC_ID, fileName)
-                .withValue(COLUMN_UID, task?.uid)
-                .withValue(COLUMN_SEQUENCE, task?.sequence)
-                .withValue(TaskContract.Tasks._DIRTY, if (saveAsDirty) 1 else 0)
-                .withValue(COLUMN_ETAG, eTag)
+    override fun delete(): Int {
+        taskList.dmfsTaskList.deleteTask(id)
+        return 1
     }
 
-    fun updateAsDirty(task: Task): Uri {
-        saveAsDirty = true
-        return this.update(task)
-    }
-
-    fun addAsDirty(): Uri {
-        saveAsDirty = true
-        return this.add()
-    }
-
-    /* custom queries */
-
-    override fun legacyPrepareForUpload(fileName_: String?) {
-        var uid: String? = null
-        val c = taskList.provider.query(taskSyncURI(), arrayOf(COLUMN_UID), null, null, null)!!
-        if (c.moveToNext())
-            uid = c.getString(0)
-        if (uid == null)
-            uid = UUID.randomUUID().toString()
-
-        c.close()
-
-        val fileName = fileName_ ?: uid
-        val values = ContentValues(2)
-        values.put(TaskContract.Tasks._SYNC_ID, fileName)
-        values.put(COLUMN_UID, uid)
-        taskList.provider.update(taskSyncURI(), values, null, null)
-
-        this.fileName = fileName
-        val task = this.task
-        if (task != null)
-            task.uid = uid
+    override fun legacyPrepareForUpload(fileName: String?) {
+        val uid = uuid ?: UUID.randomUUID().toString()
+        updateMainRow(contentValuesOf(
+                Tasks._SYNC_ID to (fileName ?: uid),
+                COLUMN_UID to uid
+        ))
     }
 
     override fun prepareForUpload(fileName: String, uid: String) {
-        val values = ContentValues(2)
-        values.put(TaskContract.Tasks._SYNC_ID, fileName)
-        values.put(COLUMN_UID, uid)
-        taskList.provider.update(taskSyncURI(), values, null, null)
-
-        task?.uid = uid
-        this.fileName = fileName
+        updateMainRow(contentValuesOf(
+                Tasks._SYNC_ID to fileName,
+                COLUMN_UID to uid
+        ))
     }
 
     override fun resetDeleted() {
-        val values = ContentValues(1)
-        values.put(TaskContract.Tasks._DELETED, 0)
-        taskList.provider.update(taskSyncURI(), values, null, null)
+        updateMainRow(contentValuesOf(Tasks._DELETED to 0))
     }
 
     override fun clearDirty(eTag: String?) {
-        val values = ContentValues(2)
-        values.put(TaskContract.Tasks._DIRTY, 0)
-        if (eTag != null) {
+        val values = contentValuesOf(Tasks._DIRTY to 0)
+        if (eTag != null)
             values.put(COLUMN_ETAG, eTag)
-        }
-        if (task != null)
-            values.put(COLUMN_SEQUENCE, task?.sequence)
-        taskList.provider.update(taskSyncURI(), values, null, null)
-
-        this.eTag = eTag
+        updatedSequence?.let { values.put(COLUMN_SEQUENCE, it) }
+        updateMainRow(values)
     }
 
-
-    object Factory: DmfsTaskFactory<LocalTask> {
-        override fun fromProvider(taskList: DmfsTaskList<DmfsTask>, values: ContentValues) =
-                LocalTask(taskList, values)
+    /** Updates the main task row in the provider and in memory, so that later mapping sees the new values. */
+    private fun updateMainRow(values: ContentValues) {
+        taskList.dmfsTaskList.updateTaskRow(id, values)
+        mainValues.putAll(values)
     }
+
+    override fun toString() = "LocalTask(id=$id, fileName=$fileName, uid=$uuid)"
 }

@@ -17,8 +17,8 @@ import android.view.View
 import androidx.annotation.IdRes
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
-import at.bitfire.ical4android.TaskProvider.Companion.TASK_PROVIDERS
-import at.bitfire.ical4android.TaskProvider.ProviderName
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
+import at.bitfire.synctools.storage.TaskProvider.ProviderName
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.resource.LocalTaskList
@@ -71,11 +71,11 @@ class PermissionsActivity : BaseActivity() {
     }
 
     fun requestOpenTasksPermissions(v: View) {
-        ActivityCompat.requestPermissions(this, ProviderName.OpenTasks.permissions, 0)
+        ActivityCompat.requestPermissions(this, ProviderName.OpenTasks.permissions.toTypedArray(), 0)
     }
 
     fun requestTasksOrgPermissions(v: View) {
-        ActivityCompat.requestPermissions(this, ProviderName.TasksOrg.permissions, 0)
+        ActivityCompat.requestPermissions(this, ProviderName.TasksOrg.permissions.toTypedArray(), 0)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {

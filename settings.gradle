@@ -15,10 +15,9 @@ pluginManagement {
 }
 
 include ':app'
-include ':ical4android'
-include ':vcard4android'
 include ':cert4android'
+include ':synctools'
 
-project(':ical4android').projectDir = file('ical4android/lib')
-project(':vcard4android').projectDir = file('vcard4android/lib')
 project(':cert4android').projectDir = file('cert4android/lib')
+project(':synctools').projectDir = file('davx5-ose/synctools')
+project(':synctools').buildFileName = '../../gradle/synctools.gradle.kts'

@@ -15,11 +15,9 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentPagerAdapter
 import androidx.viewpager.widget.ViewPager
-import at.bitfire.ical4android.Event
-import at.bitfire.ical4android.InvalidCalendarException
-import at.bitfire.ical4android.Task
-import at.bitfire.ical4android.TaskProvider
-import at.bitfire.vcard4android.Contact
+import at.bitfire.synctools.exception.InvalidICalendarException
+import com.etesync.syncadapter.resource.TaskProviderClient
+import at.bitfire.synctools.mapping.contacts.Contact
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.R
@@ -28,7 +26,13 @@ import com.etesync.syncadapter.model.JournalEntity
 import com.etesync.journalmanager.model.SyncEntry
 import com.etesync.syncadapter.resource.*
 import com.etesync.syncadapter.ui.journalviewer.ListEntriesFragment.Companion.setJournalEntryView
+import com.etesync.syncadapter.resource.EventPreview
+import com.etesync.syncadapter.resource.ItemParsing
+import com.etesync.syncadapter.resource.TaskPreview
+import com.etesync.syncadapter.resource.triggerValue
+import com.etesync.syncadapter.resource.uid
 import com.etesync.syncadapter.utils.EventEmailInvitation
+import net.fortuna.ical4j.model.component.VEvent
 import com.etesync.syncadapter.utils.TaskProviderHandling
 import com.google.android.material.tabs.TabLayout
 import ezvcard.util.PartialDate
@@ -41,7 +45,6 @@ import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Job
-import at.bitfire.ical4android.util.DateUtils as IcalDateUtils
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -52,7 +55,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
     private lateinit var account: Account
     protected lateinit var info: CollectionInfo
     private lateinit var syncEntry: SyncEntry
-    private var emailInvitationEvent: Event? = null
+    private var emailInvitationEvent: VEvent? = null
     private var emailInvitationEventString: String? = null
 
     override fun refresh() {
@@ -97,7 +100,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
         return true
     }
 
-    fun allowSendEmail(event: Event?, icsContent: String) {
+    fun allowSendEmail(event: VEvent?, icsContent: String) {
         emailInvitationEvent = event
         emailInvitationEventString = icsContent
         invalidateOptionsMenu()
@@ -113,34 +116,32 @@ class JournalItemActivity : BaseActivity(), Refreshable {
         when (info.enumType) {
             CollectionInfo.Type.CALENDAR -> {
                 val provider = contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!
-                val localCalendar = LocalCalendar.findByName(account, provider, LocalCalendar.Factory, info.uid!!)!!
-                val event = Event.eventsFromReader(StringReader(syncEntry.content))[0]
-                var localEvent = localCalendar.findByUid(event.uid!!)
+                val localCalendar = LocalCalendar.findByName(account, provider, info.uid!!)!!
+                val event = ItemParsing.parseEvents(syncEntry.content)[0]
+                val localEvent = localCalendar.findByUid(event.uid!!)
                 if (localEvent != null) {
-                    localEvent.updateAsDirty(event)
+                    localCalendar.update(localEvent, event, localEvent.fileName, localEvent.eTag, asDirty = true)
                 } else {
-                    localEvent = LocalEvent(localCalendar, event, event.uid, null)
-                    localEvent.addAsDirty()
+                    localCalendar.add(event, event.uid, null, asDirty = true)
                 }
             }
             CollectionInfo.Type.TASKS -> {
                 TaskProviderHandling.getWantedTaskSyncProvider(applicationContext)?.let {
-                    val provider = TaskProvider.acquire(this, it)!!
-                    val localTaskList = LocalTaskList.findByName(account, provider, LocalTaskList.Factory, info.uid!!)!!
-                    val task = Task.tasksFromReader(StringReader(syncEntry.content))[0]
-                    var localTask = localTaskList.findByUid(task.uid!!)
+                    val provider = TaskProviderClient.acquire(this, it)!!
+                    val localTaskList = LocalTaskList.findByName(account, provider, info.uid!!)!!
+                    val task = ItemParsing.parseTasks(syncEntry.content)[0]
+                    val localTask = localTaskList.findByUid(task.uid!!)
                     if (localTask != null) {
-                        localTask.updateAsDirty(task)
+                        localTaskList.update(localTask, task, localTask.fileName, localTask.eTag, asDirty = true)
                     } else {
-                        localTask = LocalTask(localTaskList, task, task.uid, null)
-                        localTask.addAsDirty()
+                        localTaskList.add(task, task.uid, null, asDirty = true)
                     }
                 }
             }
             CollectionInfo.Type.ADDRESS_BOOK -> {
                 val provider = contentResolver.acquireContentProviderClient(ContactsContract.RawContacts.CONTENT_URI)!!
                 val localAddressBook = LocalAddressBook.findByUid(this, provider, account, info.uid!!)!!
-                val contact = Contact.fromReader(StringReader(syncEntry.content), false, null)[0]
+                val contact = ItemParsing.parseContacts(syncEntry.content)[0]
                 if (contact.group) {
                     // FIXME: not currently supported
                 } else {
@@ -256,12 +257,12 @@ class JournalItemActivity : BaseActivity(), Refreshable {
         private fun loadEventTask(view: View): Job {
             return lifecycleScope.launch {
                 val event = withContext(Dispatchers.IO) {
-                    var event: Event? = null
+                    var event: EventPreview? = null
                     val inputReader = StringReader(syncEntry.content)
 
                     try {
-                        event = Event.eventsFromReader(inputReader, null)[0]
-                    } catch (e: InvalidCalendarException) {
+                        event = EventPreview.fromIcs(inputReader.readText())
+                    } catch (e: InvalidICalendarException) {
                         e.printStackTrace()
                     } catch (e: IOException) {
                         e.printStackTrace()
@@ -277,12 +278,12 @@ class JournalItemActivity : BaseActivity(), Refreshable {
 
                     setTextViewText(view, R.id.title, event.summary)
 
-                    val dtStart = event.dtStart?.date?.time
-                    val dtEnd = event.dtEnd?.date?.time
+                    val dtStart = event.dtStartMillis
+                    val dtEnd = event.dtEndMillis
                     if ((dtStart == null) || (dtEnd == null)) {
                         setTextViewText(view, R.id.when_datetime, getString(R.string.loading_error_title))
                     } else {
-                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, IcalDateUtils.isDate(event.dtStart), context))
+                        setTextViewText(view, R.id.when_datetime, getDisplayedDatetime(dtStart, dtEnd, event.isAllDay, context))
                     }
 
                     setTextViewText(view, R.id.where, event.location)
@@ -320,12 +321,12 @@ class JournalItemActivity : BaseActivity(), Refreshable {
                         } else {
                             sb.append(", ")
                         }
-                        sb.append(alarm.trigger.value)
+                        sb.append(alarm.triggerValue)
                     }
                     setTextViewText(view, R.id.reminders, sb.toString())
 
                     if (event.attendees.isNotEmpty() && activity != null) {
-                        (activity as JournalItemActivity).allowSendEmail(event, syncEntry.content)
+                        (activity as JournalItemActivity).allowSendEmail(event.event, syncEntry.content)
                     }
                 }
             }
@@ -334,12 +335,12 @@ class JournalItemActivity : BaseActivity(), Refreshable {
         private fun loadTaskTask(view: View): Job {
             return lifecycleScope.launch {
                 val task = withContext(Dispatchers.IO) {
-                    var task: Task? = null
+                    var task: TaskPreview? = null
                     val inputReader = StringReader(syncEntry.content)
 
                     try {
-                        task = Task.tasksFromReader(inputReader)[0]
-                    } catch (e: InvalidCalendarException) {
+                        task = TaskPreview.fromIcs(inputReader.readText())
+                    } catch (e: InvalidICalendarException) {
                         e.printStackTrace()
                     } catch (e: IOException) {
                         e.printStackTrace()
@@ -378,7 +379,7 @@ class JournalItemActivity : BaseActivity(), Refreshable {
                     val reader = StringReader(syncEntry.content)
 
                     try {
-                        contact = Contact.fromReader(reader, false, null)[0]
+                        contact = ItemParsing.parseContacts(reader)[0]
                     } catch (e: IOException) {
                         e.printStackTrace()
                     }

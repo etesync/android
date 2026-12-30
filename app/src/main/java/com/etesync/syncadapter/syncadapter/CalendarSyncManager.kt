@@ -11,12 +11,12 @@ package com.etesync.syncadapter.syncadapter
 import android.accounts.Account
 import android.content.Context
 import android.content.SyncResult
-import android.os.Build
 import android.os.Bundle
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.ical4android.Event
-import at.bitfire.ical4android.InvalidCalendarException
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import at.bitfire.synctools.icalendar.AssociatedEvents
+import com.etesync.syncadapter.resource.ItemParsing
+import com.etesync.syncadapter.resource.uid
+import at.bitfire.synctools.exception.InvalidICalendarException
 import com.etebase.client.Item
 import com.etesync.syncadapter.AccountSettings
 import com.etesync.syncadapter.Constants
@@ -31,7 +31,11 @@ import com.etesync.syncadapter.resource.LocalEvent
 import com.etesync.syncadapter.utils.EventEmailInvitation
 import okhttp3.HttpUrl
 import java.io.IOException
-import java.io.StringReader
+import net.fortuna.ical4j.model.Property
+import net.fortuna.ical4j.model.component.VEvent
+import net.fortuna.ical4j.model.property.Attendee
+import net.fortuna.ical4j.model.property.Organizer
+import kotlin.jvm.optionals.getOrNull
 
 /**
  *
@@ -55,7 +59,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return Constants.NOTIFICATION_CALENDAR_SYNC
     }
 
-    @Throws(ContactsStorageException::class, CalendarStorageException::class)
+    @Throws(LocalStorageException::class)
     override fun prepare(): Boolean {
         if (!super.prepare())
             return false
@@ -66,7 +70,7 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return true
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class)
+    @Throws(LocalStorageException::class)
     override fun prepareDirty() {
         super.prepareDirty()
 
@@ -80,22 +84,23 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         return localCollection as LocalCalendar
     }
 
+    private fun parseFirstEvent(ics: String): AssociatedEvents? {
+        val events = ItemParsing.parseEvents(ics)
+        if (events.isEmpty()) {
+            Logger.log.warning("Received VCard without data, ignoring")
+            return null
+        } else if (events.size > 1) {
+            Logger.log.warning("Received multiple VCALs, using first one")
+        }
+        return events[0]
+    }
+
     override fun processItem(item: Item) {
         val local = localCollection!!.findByFilename(item.uid)
 
         if (!item.isDeleted) {
-            val inputReader = StringReader(String(item.content))
-
-            val events = Event.eventsFromReader(inputReader)
-            if (events.size == 0) {
-                Logger.log.warning("Received VCard without data, ignoring")
-                return
-            } else if (events.size > 1) {
-                Logger.log.warning("Received multiple VCALs, using first one")
-            }
-
-            val event = events[0]
-            processEvent(item, event, local)
+            val event = parseFirstEvent(String(item.content)) ?: return
+            processEvent(event, local, item.uid, item.etag)
         } else {
             if (local != null) {
                 Logger.log.info("Removing local record #" + local.id + " which has been deleted on the server")
@@ -106,101 +111,69 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
         }
     }
 
-    @Throws(IOException::class, ContactsStorageException::class, CalendarStorageException::class, InvalidCalendarException::class)
+    @Throws(IOException::class, LocalStorageException::class, InvalidICalendarException::class)
     override fun processSyncEntryImpl(cEntry: SyncEntry) {
-        val inputReader = StringReader(cEntry.content)
-
-        val events = Event.eventsFromReader(inputReader)
-        if (events.size == 0) {
-            Logger.log.warning("Received VCard without data, ignoring")
-            return
-        } else if (events.size > 1) {
-            Logger.log.warning("Received multiple VCALs, using first one")
-        }
-
-        val event = events[0]
-        val local = localCollection!!.findByUid(event.uid!!)
+        val event = parseFirstEvent(cEntry.content) ?: return
+        val uid = event.uid
+        val local = uid?.let { localCollection!!.findByUid(it) }
 
         if (cEntry.isAction(SyncEntry.Actions.ADD) || cEntry.isAction(SyncEntry.Actions.CHANGE)) {
-            legacyProcessEvent(event, local)
+            processEvent(event, local, uid, uid)
         } else {
             if (local != null) {
                 Logger.log.info("Removing local record #" + local.id + " which has been deleted on the server")
                 local.delete()
             } else {
-                Logger.log.warning("Tried deleting a non-existent record: " + event.uid)
+                Logger.log.warning("Tried deleting a non-existent record: $uid")
             }
         }
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class, IOException::class)
+    @Throws(LocalStorageException::class, IOException::class)
     override fun prepareLocal() {
         super.prepareLocal()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            createInviteAttendeesNotification()
-        }
+        createInviteAttendeesNotification()
     }
 
-    @Throws(CalendarStorageException::class, ContactsStorageException::class, IOException::class)
     private fun createInviteAttendeesNotification() {
         for (local in localDirty) {
-            val event = local.event
+            val icsContent = local.content
+            val event = parseFirstEvent(icsContent)?.main ?: continue
+            val attendees = event.getProperties<Attendee>(Property.ATTENDEE)
+            val organizer = event.getProperty<Organizer>(Property.ORGANIZER).getOrNull()
 
-            if (event == null || event.attendees.isEmpty() || !event.organizer?.value?.replace("mailto:", "").equals(account.name)) {
+            if (attendees.isEmpty() || !organizer?.value?.replace("mailto:", "").equals(account.name)) {
                 continue
             }
-            createInviteAttendeesNotification(event, local.content)
+            createInviteAttendeesNotification(event, icsContent)
         }
     }
 
-    private fun createInviteAttendeesNotification(event: Event, icsContent: String) {
+    private fun createInviteAttendeesNotification(event: VEvent, icsContent: String) {
+        val summary = event.getProperty<Property>(Property.SUMMARY).getOrNull()?.value
         val intent = EventEmailInvitation(context, account).createIntent(event, icsContent)
         if (intent != null) {
             val notificationHelper = SyncNotification(context, icsContent, event.hashCode())
             notificationHelper.notify(
                     context.getString(
-                            R.string.sync_calendar_attendees_notification_title, event.summary),
+                            R.string.sync_calendar_attendees_notification_title, summary),
                     context.getString(R.string.sync_calendar_attendees_notification_content), null,
                     intent,
                     R.drawable.ic_email_black)
         }
     }
 
-    private fun processEvent(item: Item, newData: Event, _localEvent: LocalEvent?): LocalEvent {
-        var localEvent = _localEvent
-        // delete local event, if it exists
+    private fun processEvent(newData: AssociatedEvents, localEvent: LocalEvent?, fileName: String?, eTag: String?) {
+        val uid = newData.uid
         if (localEvent != null) {
-            Logger.log.info("Updating " + newData.uid + " in local calendar")
-            localEvent.eTag = item.etag
-            localEvent.update(newData)
+            Logger.log.info("Updating $uid in local calendar")
+            localCalendar().update(localEvent, newData, fileName, eTag)
             syncResult.stats.numUpdates++
         } else {
-            Logger.log.info("Adding " + newData.uid + " to local calendar")
-            localEvent = LocalEvent(localCalendar(), newData, item.uid, item.etag)
-            localEvent.add()
+            Logger.log.info("Adding $uid to local calendar")
+            localCalendar().add(newData, fileName, eTag)
             syncResult.stats.numInserts++
         }
-
-        return localEvent
-    }
-
-    @Throws(IOException::class, ContactsStorageException::class, CalendarStorageException::class)
-    private fun legacyProcessEvent(newData: Event, _localEvent: LocalEvent?): LocalEvent {
-        var localEvent = _localEvent
-        // delete local event, if it exists
-        if (localEvent != null) {
-            Logger.log.info("Updating " + newData.uid + " in local calendar")
-            localEvent.eTag = newData.uid
-            localEvent.update(newData)
-            syncResult.stats.numUpdates++
-        } else {
-            Logger.log.info("Adding " + newData.uid + " to local calendar")
-            localEvent = LocalEvent(localCalendar(), newData, newData.uid, newData.uid)
-            localEvent.add()
-            syncResult.stats.numInserts++
-        }
-
-        return localEvent
     }
 }

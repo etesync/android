@@ -23,10 +23,8 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
-import at.bitfire.ical4android.AndroidCalendar
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.ical4android.TaskProvider.Companion.TASK_PROVIDERS
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
 import com.etesync.syncadapter.log.Logger
 import com.etesync.syncadapter.model.*
 import com.etesync.syncadapter.resource.LocalAddressBook
@@ -174,12 +172,11 @@ class App : Application() {
                     // Generate account settings to make sure account is migrated.
                     AccountSettings(this, account)
 
-                    val calendars = AndroidCalendar.find(account, this.contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!,
-                            LocalCalendar.Factory, null, null)
+                    val calendars = LocalCalendar.find(account, this.contentResolver.acquireContentProviderClient(CalendarContract.CONTENT_URI)!!, null, null)
                     for (calendar in calendars) {
                         calendar.fixEtags()
                     }
-                } catch (e: CalendarStorageException) {
+                } catch (e: LocalStorageException) {
                     e.printStackTrace()
                 } catch (e: InvalidAccountException) {
                     e.printStackTrace()
@@ -191,7 +188,7 @@ class App : Application() {
                 val addressBook = LocalAddressBook(this, account, this.contentResolver.acquireContentProviderClient(ContactsContract.Contacts.CONTENT_URI))
                 try {
                     addressBook.fixEtags()
-                } catch (e: ContactsStorageException) {
+                } catch (e: LocalStorageException) {
                     e.printStackTrace()
                 }
 

@@ -13,8 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import at.bitfire.ical4android.CalendarStorageException
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etebase.client.exceptions.*
 import com.etesync.syncadapter.AccountSettings
 import com.etesync.syncadapter.Constants
@@ -61,7 +60,7 @@ class SyncNotification(internal val context: Context, internal val notificationT
         } else if (e is Exceptions.HttpException || e is ServerErrorException) {
             Logger.log.log(Level.SEVERE, "HTTP Exception during sync", e)
             messageInt = R.string.sync_error_http_dav
-        } else if (e is CalendarStorageException || e is ContactsStorageException || e is SQLiteException) {
+        } else if (e is LocalStorageException || e is SQLiteException) {
             Logger.log.log(Level.SEVERE, "Couldn't access local storage", e)
             messageInt = R.string.sync_error_local_storage
         } else if (e is Exceptions.IntegrityException) {

@@ -17,10 +17,9 @@ import android.widget.*
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.*
-import at.bitfire.ical4android.Event
-import at.bitfire.ical4android.Task
-import at.bitfire.vcard4android.Contact
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
+import com.etesync.syncadapter.resource.ItemParsing
+import com.etesync.syncadapter.resource.uid
 import com.etebase.client.Account as EtebaseAccount
 import com.etebase.client.Client
 import com.etebase.client.Item
@@ -526,7 +525,7 @@ class WizardCollectionsFragment() : Fragment() {
                                     try {
                                         if (account == addressBook.mainAccount)
                                             info.carddav!!.refreshing = info.carddav!!.refreshing or ContentResolver.isSyncActive(addrBookAccount, ContactsContract.AUTHORITY)
-                                    } catch (e: ContactsStorageException) {
+                                    } catch (e: LocalStorageException) {
                                     }
 
                                 }
@@ -723,7 +722,7 @@ class MigrateCollectionsDoFragment : DialogFragment() {
                     for (entry in entries) {
                         itemDone++
 
-                        // ical4android requires the context class loader, and we may have been resumed on a
+                        // ical4j requires the context class loader, and we may have been resumed on a
                         // different thread after switching to the main thread for progress updates
                         Thread.currentThread().contextClassLoader = classLoader
 
@@ -732,19 +731,19 @@ class MigrateCollectionsDoFragment : DialogFragment() {
                         var lastModified: Long?
                         when (itemInfo.enumType) {
                             CollectionInfo.Type.ADDRESS_BOOK -> {
-                                val contact = Contact.fromReader(inputReader, false, null)[0]
+                                val contact = ItemParsing.parseContacts(inputReader)[0]
                                 uid = contact.uid
                                 lastModified = null
                             }
                             CollectionInfo.Type.CALENDAR -> {
-                                val event = Event.eventsFromReader(inputReader)[0]
+                                val event = ItemParsing.parseEvents(inputReader.readText())[0]
                                 uid = event.uid
-                                lastModified = event.lastModified?.dateTime?.time
+                                lastModified = event.main?.lastModified?.date?.toEpochMilli()
                             }
                             CollectionInfo.Type.TASKS -> {
-                                val task = Task.tasksFromReader(inputReader)[0]
+                                val task = ItemParsing.parseTasks(inputReader.readText())[0]
                                 uid = task.uid
-                                lastModified = task.lastModified
+                                lastModified = task.main?.lastModified?.date?.toEpochMilli()
                             }
                         }
 

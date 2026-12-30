@@ -4,16 +4,14 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
-import at.bitfire.ical4android.AndroidCalendar
-import at.bitfire.ical4android.Event
 import com.etebase.client.Collection
+import net.fortuna.ical4j.model.Property
 import com.etesync.syncadapter.Constants
 import com.etesync.syncadapter.resource.LocalCalendar
-import com.etesync.syncadapter.resource.LocalEvent
+import com.etesync.syncadapter.resource.uid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.StringReader
 import java.util.UUID
 
 class CalendarSyncTest : SyncTestBase() {
@@ -28,32 +26,32 @@ class CalendarSyncTest : SyncTestBase() {
         DTSTART;TZID=Europe/Vienna:20270105T100000
         DTEND;TZID=Europe/Vienna:20270105T110000
         SUMMARY:$summary
-        $extra
+        EXTRA
         END:VEVENT
         END:VCALENDAR
-    """.trimIndent().replace(Regex("\n\\s*\n"), "\n").replace("\n", "\r\n")
+    """.trimIndent().replace("EXTRA", extra.trimIndent()).replace(Regex("\n\\s*\n"), "\n").replace("\n", "\r\n")
 
     private fun localCalendars(): List<LocalCalendar> =
             context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY)!!.useClient {
-                AndroidCalendar.find(account, it, LocalCalendar.Factory, null, null)
+                LocalCalendar.find(account, it, null, null)
             }
 
     private fun localCalendar(): LocalCalendar = localCalendars().single()
 
     /** The calendar's events by UID, failing on duplicates. */
-    private fun localEvents(): Map<String, Event> {
-        val events = localCalendar().findAll().map { requireNotNull(it.event) }
+    private fun localEvents(): Map<String, ParsedItem> {
+        val events = localCalendar().findAll().map { ParsedItem(it.toAssociatedEvents(persistGeneratedUid = false)) }
         val byUid = events.associateBy { it.uid!! }
         assertEquals("Duplicate events: ${events.map { it.uid }}", events.size, byUid.size)
         return byUid
     }
 
     private fun localEventId(uid: String): Long =
-            localCalendar().findAll().single { it.event?.uid == uid }.id!!
+            localCalendar().findAll().single { it.uuid == uid }.id!!
 
-    private fun remoteEvents(collection: Collection): Map<String, Event> =
+    private fun remoteEvents(collection: Collection): Map<String, ParsedItem> =
             otherDevice.items(collection).mapValues { (_, item) ->
-                Event.eventsFromReader(StringReader(item.contentString)).single()
+                ParsedItem.events(item.contentString).single()
             }
 
     private fun createRemoteCalendar(): Collection =
@@ -92,7 +90,7 @@ class CalendarSyncTest : SyncTestBase() {
         assertEquals("Test calendar", localCalendar().displayName)
         val event = localEvents().getValue(uid)
         assertEquals("Created elsewhere", event.summary)
-        assertEquals("Europe/Vienna", event.dtStart?.timeZone?.id)
+        assertEquals("Europe/Vienna", event.dtStartZone)
 
         otherDevice.update(calendar, uid, ics(uid, "Changed elsewhere"))
         syncCalendars()
@@ -158,18 +156,18 @@ class CalendarSyncTest : SyncTestBase() {
         val local = localEvents().getValue(uid)
         assertEquals(1, local.rRules.size)
         assertEquals(1, local.exDates.size)
-        assertEquals("Moved", local.exceptions.single().summary)
+        assertEquals("Moved", local.exceptionSummaries.single())
 
         userUpdateTitle(localEventId(uid), "Weekly, renamed")
         syncCalendars()
 
         val remote = remoteEvents(calendar).getValue(uid)
         assertEquals("Weekly, renamed", remote.summary)
-        assertEquals("Europe/Vienna", remote.dtStart?.timeZone?.id)
-        assertEquals("FREQ=WEEKLY;COUNT=5", remote.rRules.single().value)
+        assertEquals("Europe/Vienna", remote.dtStartZone)
+        assertEquals("FREQ=WEEKLY;COUNT=5", remote.rRules.single())
         assertEquals(1, remote.exDates.size)
-        assertEquals("Moved", remote.exceptions.single().summary)
-        assertTrue(remote.unknownProperties.any { it.name == "X-ETESYNC-TEST" && it.value == "kept" })
+        assertEquals("Moved", remote.exceptionSummaries.single())
+        assertEquals("kept", remote.property("X-ETESYNC-TEST"))
     }
 
     @Test
@@ -212,5 +210,69 @@ class CalendarSyncTest : SyncTestBase() {
         assertEquals(etags, otherDevice.items(calendar).mapValues { it.value.etag })
         assertEquals(local, localEvents().mapValues { it.value.summary })
         assertTrue("Events left dirty", localCalendar().findDirty(null).isEmpty())
+    }
+
+    @Test
+    fun emailRemindersBecomeAlerts() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(calendar, uid, ics(uid, "With reminders", """
+            BEGIN:VALARM
+            ACTION:EMAIL
+            TRIGGER:-PT15M
+            SUMMARY:Reminder
+            DESCRIPTION:Reminder
+            ATTENDEE:mailto:someone@example.com
+            END:VALARM
+            BEGIN:VALARM
+            ACTION:DISPLAY
+            TRIGGER:-PT5M
+            DESCRIPTION:Reminder
+            END:VALARM
+        """.trimIndent()))
+        syncCalendars()
+
+        val reminders = context.contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
+                arrayOf(CalendarContract.Reminders.MINUTES, CalendarContract.Reminders.METHOD),
+                "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(localEventId(uid).toString()), null)!!.use { cursor ->
+            val result = mutableMapOf<Int, Int>()
+            while (cursor.moveToNext())
+                result[cursor.getInt(0)] = cursor.getInt(1)
+            result
+        }
+        assertEquals(mapOf(15 to CalendarContract.Reminders.METHOD_ALERT, 5 to CalendarContract.Reminders.METHOD_ALERT), reminders)
+    }
+
+    @Test
+    fun allDayEventsStayAllDay() {
+        val calendar = createRemoteCalendar()
+        val uid = UUID.randomUUID().toString()
+        otherDevice.add(calendar, uid, """
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            PRODID:-//EteSync//Sync tests//EN
+            BEGIN:VEVENT
+            UID:$uid
+            DTSTAMP:20261229T120000Z
+            DTSTART;VALUE=DATE:20270105
+            DTEND;VALUE=DATE:20270106
+            SUMMARY:All day
+            END:VEVENT
+            END:VCALENDAR
+        """.trimIndent().replace("\n", "\r\n"))
+        syncCalendars()
+
+        context.contentResolver.query(ContentUris.withAppendedId(Events.CONTENT_URI, localEventId(uid)),
+                arrayOf(Events.ALL_DAY, Events.DTSTART), null, null, null)!!.use { cursor ->
+            assertTrue(cursor.moveToNext())
+            assertEquals(1, cursor.getInt(0))
+            assertEquals(1_799_107_200_000L, cursor.getLong(1))
+        }
+
+        userUpdateTitle(localEventId(uid), "All day, renamed")
+        syncCalendars()
+        val remote = remoteEvents(calendar).getValue(uid)
+        assertEquals("All day, renamed", remote.summary)
+        assertEquals("20270105", remote.property(Property.DTSTART))
     }
 }

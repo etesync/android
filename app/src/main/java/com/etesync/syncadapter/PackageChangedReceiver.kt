@@ -12,7 +12,7 @@ import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import at.bitfire.ical4android.TaskProvider
+import com.etesync.syncadapter.resource.TASK_PROVIDERS
 import com.etesync.syncadapter.utils.TaskProviderHandling.Companion.updateTaskSync
 
 class PackageChangedReceiver : BroadcastReceiver() {
@@ -20,7 +20,7 @@ class PackageChangedReceiver : BroadcastReceiver() {
     @SuppressLint("MissingPermission")
     override fun onReceive(context: Context, intent: Intent) {
         if (Intent.ACTION_PACKAGE_ADDED == intent.action || Intent.ACTION_PACKAGE_FULLY_REMOVED == intent.action) {
-            TaskProvider.TASK_PROVIDERS.forEach {
+            TASK_PROVIDERS.forEach {
                 updateTaskSync(context, it)
             }
         }

@@ -9,14 +9,8 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.android.legacy.kapt) apply false
     alias(libs.plugins.compose.compiler) apply false
-}
-
-ext {
-    kotlin_version = libs.versions.kotlin.get()
-    compileSdkVersion = 36
-    buildToolsVersion = '37.0.0'
 }
 
 allprojects {
@@ -30,5 +24,3 @@ allprojects {
     }
 }
 
-
-apply plugin: 'android-reporting'

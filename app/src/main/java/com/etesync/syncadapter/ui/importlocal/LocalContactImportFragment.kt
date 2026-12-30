@@ -21,7 +21,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.syncadapter.requestSync
 import com.etesync.syncadapter.log.Logger
@@ -172,7 +172,7 @@ class LocalContactImportFragment : Fragment() {
                         }
 
                         oldIdToNewId[currentLocalContact.id!!] = localContact.id!!
-                    } catch (e: ContactsStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
                         result.e = e
                     }
@@ -201,7 +201,7 @@ class LocalContactImportFragment : Fragment() {
                             localGroup.createAsDirty(members)
                             result.added++
                         }
-                    } catch (e: ContactsStorageException) {
+                    } catch (e: LocalStorageException) {
                         e.printStackTrace()
                         result.e = e
                     }

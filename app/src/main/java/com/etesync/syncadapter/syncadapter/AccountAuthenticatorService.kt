@@ -13,7 +13,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import at.bitfire.vcard4android.ContactsStorageException
+import at.bitfire.synctools.storage.LocalStorageException
 import com.etesync.syncadapter.App
 import com.etesync.syncadapter.R
 import com.etesync.syncadapter.log.Logger
@@ -51,7 +51,7 @@ class AccountAuthenticatorService: Service(), OnAccountsUpdateListener {
                 try {
                     if (!accountNames.contains(addressBook.mainAccount.name))
                         addressBook.delete()
-                } catch (e: ContactsStorageException) {
+                } catch (e: LocalStorageException) {
                     Logger.log.log(Level.SEVERE, "Couldn't get address book main account", e)
                 }
 

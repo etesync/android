@@ -8,71 +8,45 @@
 
 package com.etesync.syncadapter.resource
 
-import android.content.ContentProviderOperation
-import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
-import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
-import android.provider.ContactsContract.RawContacts.Data
+import android.provider.ContactsContract.RawContacts
 import android.text.TextUtils
-import at.bitfire.vcard4android.AndroidAddressBook
-import at.bitfire.vcard4android.AndroidContact
-import at.bitfire.vcard4android.AndroidContactFactory
-import at.bitfire.vcard4android.AndroidGroup
-import at.bitfire.vcard4android.BatchOperation
-import at.bitfire.vcard4android.CachedGroupMembership
-import at.bitfire.vcard4android.Contact
-import at.bitfire.vcard4android.ContactsStorageException
-import at.bitfire.vcard4android.contactrow.DataRowBuilder
-import at.bitfire.vcard4android.contactrow.DataRowHandler
-import com.etesync.syncadapter.Constants
+import androidx.core.content.contentValuesOf
+import at.bitfire.synctools.mapping.contacts.Contact
+import at.bitfire.synctools.storage.BatchOperation
+import at.bitfire.synctools.storage.contacts.AddressContract.RawContactColumns
+import at.bitfire.synctools.storage.contacts.AndroidContact
+import at.bitfire.synctools.storage.contacts.ContactsBatchOperation
 import com.etesync.syncadapter.log.Logger
-import com.etesync.syncadapter.model.UnknownProperties
-import ezvcard.Ezvcard
-import ezvcard.VCardVersion
-import java.io.ByteArrayOutputStream
-import java.io.FileNotFoundException
-import java.util.*
+import java.util.UUID
 import java.util.logging.Level
 
-class LocalContact : AndroidContact, LocalAddress {
+class LocalContact(
+        val addressBook: LocalAddressBook,
+        val androidContact: AndroidContact
+) : LocalAddress {
     companion object {
-        init {
-            Contact.productID = Constants.PRODID_BASE + " ez-vcard/" + Ezvcard.VERSION
-        }
-
-        internal const val COLUMN_HASHCODE = ContactsContract.RawContacts.SYNC3
+        internal const val COLUMN_HASHCODE = RawContactColumns.HASHCODE
 
         internal val HASH_HACK = Build.VERSION_CODES.N <= Build.VERSION.SDK_INT && Build.VERSION.SDK_INT < Build.VERSION_CODES.O
     }
 
-    private var saveAsDirty = false // When true, the resource will be saved as dirty
+    constructor(addressBook: LocalAddressBook, contact: Contact, fileName: String?, eTag: String?)
+            : this(addressBook, AndroidContact(addressBook.androidAddressBook, contact, fileName, eTag))
 
-    internal val cachedGroupMemberships: MutableSet<Long> = HashSet()
-    internal val groupMemberships: MutableSet<Long> = HashSet()
+    override val id: Long?
+        get() = androidContact.id
 
-    init {
-        processor.registerHandler(object: DataRowHandler() {
-            override fun forMimeType() = CachedGroupMembership.CONTENT_ITEM_TYPE
-            override fun handle(values: ContentValues, contact: Contact) {
-                super.handle(values, contact)
-                cachedGroupMemberships.add(values.getAsLong(CachedGroupMembership.GROUP_ID))
-            }
-        })
-        processor.registerHandler(object: DataRowHandler() {
-            override fun forMimeType() = GroupMembership.CONTENT_ITEM_TYPE
-            override fun handle(values: ContentValues, contact: Contact) {
-                super.handle(values, contact)
-                groupMemberships.add(values.getAsLong(GroupMembership.GROUP_ROW_ID))
-            }
-        })
-        processor.registerHandler(UnknownPropertiesHandler)
-        processor.registerBuilderFactory(UnknownPropertiesBuilder.Factory)
-    }
+    override val fileName: String?
+        get() = androidContact.fileName
 
-    override// The same now
-    val uuid: String?
+    override var eTag: String?
+        get() = androidContact.eTag
+        set(value) { androidContact.eTag = value }
+
+    override val uuid: String?
         get() = getContact().uid
 
     override val isLocalOnly: Boolean
@@ -80,220 +54,150 @@ class LocalContact : AndroidContact, LocalAddress {
 
     override val content: String
         get() {
-            val contact = getContact()
-
-            Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid", contact)
-
-            val os = ByteArrayOutputStream()
-            contact.writeVCard(VCardVersion.V4_0, os)
-
-            return os.toString()
+            Logger.log.log(Level.FINE, "Preparing upload of VCard $uuid")
+            return ItemParsing.writeContact(getContact())
         }
 
-    constructor(addressBook: AndroidAddressBook<LocalContact,*>, values: ContentValues)
-            : super(addressBook, values) {}
+    override fun getContact(): Contact = androidContact.getContact()
 
-    constructor(addressBook: AndroidAddressBook<LocalContact, *>, contact: Contact, uuid: String?, eTag: String?)
-            : super(addressBook, contact, uuid, eTag) {}
+    fun add(): Uri = androidContact.add()
+
+    /** Replaces the contact's data. Group memberships are kept, like before synctools, which deletes them on update. */
+    fun update(data: Contact): Uri {
+        val groups = androidContact.getGroupMemberships().toSet()
+        val uri = androidContact.update(data)
+        if (groups.isNotEmpty()) {
+            val batch = ContactsBatchOperation(addressBook.client)
+            for (groupId in groups)
+                batch += BatchOperation.CpoBuilder.newInsert(androidContact.dataSyncURI())
+                        .withValue(GroupMembership.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
+                        .withValue(GroupMembership.RAW_CONTACT_ID, id)
+                        .withValue(GroupMembership.GROUP_ROW_ID, groupId)
+            batch.commit()
+            androidContact.groupMemberships += groups
+        }
+        return uri
+    }
+
+    override fun delete(): Int {
+        androidContact.delete()
+        return 1
+    }
 
     fun resetDirty() {
-        val values = ContentValues(1)
-        values.put(ContactsContract.RawContacts.DIRTY, 0)
-        addressBook.provider?.update(rawContactSyncURI(), values, null, null)
+        androidContact.update(contentValuesOf(RawContacts.DIRTY to 0))
     }
 
     override fun resetDeleted() {
-        val values = ContentValues(1)
-        values.put(ContactsContract.RawContacts.DELETED, 0)
-        addressBook.provider?.update(rawContactSyncURI(), values, null, null)
+        androidContact.update(contentValuesOf(RawContacts.DELETED to 0))
     }
 
     override fun clearDirty(eTag: String?) {
-        val values = ContentValues(3)
-        if (eTag != null) {
-            values.put(AndroidContact.COLUMN_ETAG, eTag)
-        }
-        values.put(ContactsContract.RawContacts.DIRTY, 0)
+        val values = contentValuesOf(RawContacts.DIRTY to 0)
+        if (eTag != null)
+            values.put(RawContactColumns.ETAG, eTag)
 
-        if (LocalContact.HASH_HACK) {
+        if (HASH_HACK) {
             // workaround for Android 7 which sets DIRTY flag when only meta-data is changed
             val hashCode = dataHashCode()
             values.put(COLUMN_HASHCODE, hashCode)
             Logger.log.finer("Clearing dirty flag with eTag = $eTag, contact hash = $hashCode")
         }
 
-        addressBook.provider?.update(rawContactSyncURI(), values, null, null)
-
+        androidContact.update(values)
         this.eTag = eTag
     }
 
-    override fun legacyPrepareForUpload(fileName_: String?) {
+    override fun legacyPrepareForUpload(fileName: String?) {
         val uid = UUID.randomUUID().toString()
-
-        val values = ContentValues(2)
-        val fileName = fileName_ ?: uid
-        values.put(AndroidContact.COLUMN_FILENAME, fileName)
-        values.put(AndroidContact.COLUMN_UID, uid)
-        addressBook.provider?.update(rawContactSyncURI(), values, null, null)
-
-        this.fileName = fileName
+        val newFileName = fileName ?: uid
+        androidContact.update(contentValuesOf(
+                RawContactColumns.FILENAME to newFileName,
+                RawContactColumns.UID to uid
+        ))
+        androidContact.fileName = newFileName
     }
 
     override fun prepareForUpload(fileName: String, uid: String) {
-        val values = ContentValues(2)
-        values.put(AndroidContact.COLUMN_FILENAME, fileName)
-        values.put(AndroidContact.COLUMN_UID, uid)
-        addressBook.provider?.update(rawContactSyncURI(), values, null, null)
-
+        androidContact.update(contentValuesOf(
+                RawContactColumns.FILENAME to fileName,
+                RawContactColumns.UID to uid
+        ))
         getContact().uid = uid
-        this.fileName = fileName
+        androidContact.fileName = fileName
     }
 
     fun updateAsDirty(contact: Contact): Uri {
-        saveAsDirty = true
-        return this.update(contact)
+        val uri = update(contact)
+        androidContact.update(contentValuesOf(RawContacts.DIRTY to 1))
+        return uri
     }
 
     fun createAsDirty(): Uri {
-        saveAsDirty = true
-        return this.add()
-    }
-
-    override fun buildContact(builder: BatchOperation.CpoBuilder, update: Boolean) {
-        super.buildContact(builder, update)
-        builder.withValue(ContactsContract.RawContacts.DIRTY, if (saveAsDirty) 1 else 0)
+        val uri = add()
+        androidContact.update(contentValuesOf(RawContacts.DIRTY to 1))
+        return uri
     }
 
     /**
      * Calculates a hash code from the contact's data (VCard) and group memberships.
-     * Attention: re-reads {@link #contact} from the database, discarding all changes in memory
+     * Attention: re-reads the contact from the database, discarding all changes in memory
      * @return hash code of contact data (including group memberships)
      */
     internal fun dataHashCode(): Int {
-        if (!LocalContact.HASH_HACK)
+        if (!HASH_HACK)
             throw IllegalStateException("dataHashCode() should not be called on Android != 7")
 
-        // reset contact so that getContact() reads from database
-        _contact = null
+        androidContact.setContact(null)
+        androidContact.groupMemberships.clear()
+        androidContact.cachedGroupMemberships.clear()
 
         // groupMemberships is filled by getContact()
         val dataHash = getContact().hashCode()
-        val groupHash = groupMemberships.hashCode()
+        val groupHash = androidContact.groupMemberships.hashCode()
         Logger.log.finest("Calculated data hash = $dataHash, group memberships hash = $groupHash")
         return dataHash xor groupHash
     }
 
     fun updateHashCode(batch: BatchOperation?) {
-        if (!LocalContact.HASH_HACK)
+        if (!HASH_HACK)
             throw IllegalStateException("updateHashCode() should not be called on Android != 7")
 
-        val values = ContentValues(1)
         val hashCode = dataHashCode()
         Logger.log.fine("Storing contact hash = $hashCode")
-        values.put(COLUMN_HASHCODE, hashCode)
 
         if (batch == null)
-            addressBook.provider!!.update(rawContactSyncURI(), values, null, null)
-        else {
-            val builder = BatchOperation.CpoBuilder
-                    .newUpdate(rawContactSyncURI())
+            androidContact.update(contentValuesOf(COLUMN_HASHCODE to hashCode))
+        else
+            batch += BatchOperation.CpoBuilder
+                    .newUpdate(androidContact.rawContactSyncURI())
                     .withValue(COLUMN_HASHCODE, hashCode)
-            batch.enqueue(builder)
-        }
     }
 
     fun getLastHashCode(): Int {
-        if (!LocalContact.HASH_HACK)
+        if (!HASH_HACK)
             throw IllegalStateException("getLastHashCode() should not be called on Android != 7")
 
-        addressBook.provider!!.query(rawContactSyncURI(), arrayOf(COLUMN_HASHCODE), null, null, null)?.use { c ->
+        addressBook.client.query(androidContact.rawContactSyncURI(), arrayOf(COLUMN_HASHCODE), null, null, null)?.use { c ->
             if (c.moveToNext() && !c.isNull(0))
                 return c.getInt(0)
         }
         return 0
     }
 
+    fun addToGroup(batch: ContactsBatchOperation, groupID: Long) = androidContact.addToGroup(batch, groupID)
 
-
-    fun addToGroup(batch: BatchOperation, groupID: Long) {
-        batch.enqueue(BatchOperation.CpoBuilder.newInsert(dataSyncURI())
-                        .withValue(GroupMembership.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
-                        .withValue(GroupMembership.RAW_CONTACT_ID, id)
-                        .withValue(GroupMembership.GROUP_ROW_ID, groupID)
-        )
-        groupMemberships.add(groupID)
-
-        batch.enqueue(BatchOperation.CpoBuilder.newInsert(dataSyncURI())
-                        .withValue(CachedGroupMembership.MIMETYPE, CachedGroupMembership.CONTENT_ITEM_TYPE)
-                        .withValue(CachedGroupMembership.RAW_CONTACT_ID, id)
-                        .withValue(CachedGroupMembership.GROUP_ID, groupID)
-        )
-        cachedGroupMemberships.add(groupID)
-    }
-
-    fun removeGroupMemberships(batch: BatchOperation) {
-        batch.enqueue(BatchOperation.CpoBuilder.newDelete(dataSyncURI())
-                        .withSelection(
-                                Data.RAW_CONTACT_ID + "=? AND " + Data.MIMETYPE + " IN (?,?)",
-                                arrayOf(id.toString(), GroupMembership.CONTENT_ITEM_TYPE, CachedGroupMembership.CONTENT_ITEM_TYPE)
-                        )
-        )
-        groupMemberships.clear()
-        cachedGroupMemberships.clear()
-    }
+    fun removeGroupMemberships(batch: BatchOperation) = androidContact.removeGroupMemberships(batch)
 
     /**
      * Returns the IDs of all groups the contact was member of (cached memberships).
-     * Cached memberships are kept in sync with memberships by DAVdroid and are used to determine
+     * Cached memberships are kept in sync with memberships by the app and are used to determine
      * whether a membership has been deleted/added when a raw contact is dirty.
-     * @return set of [GroupMembership.GROUP_ROW_ID] (may be empty)
-     * @throws ContactsStorageException   on contact provider errors
-     * @throws FileNotFoundException      if the current contact can't be found
      */
-    fun getCachedGroupMemberships(): Set<Long> {
-        getContact()
-        return cachedGroupMemberships
-    }
+    fun getCachedGroupMemberships(): Set<Long> = androidContact.getCachedGroupMemberships()
 
-    /**
-     * Returns the IDs of all groups the contact is member of.
-     * @return set of [GroupMembership.GROUP_ROW_ID]s (may be empty)
-     * @throws ContactsStorageException   on contact provider errors
-     * @throws FileNotFoundException      if the current contact can't be found
-     */
-    fun getGroupMemberships(): Set<Long> {
-        getContact()
-        return groupMemberships
-    }
+    /** Returns the IDs of all groups the contact is member of. */
+    fun getGroupMemberships(): Set<Long> = androidContact.getGroupMemberships()
 
-
-    private object UnknownPropertiesHandler: DataRowHandler() {
-        override fun forMimeType() = UnknownProperties.CONTENT_ITEM_TYPE
-        override fun handle(values: ContentValues, contact: Contact) {
-            super.handle(values, contact)
-            contact.unknownProperties = values.getAsString(UnknownProperties.UNKNOWN_PROPERTIES)
-        }
-    }
-
-    private class UnknownPropertiesBuilder(dataRowUri: Uri, rawContactId: Long?, contact: Contact, readOnly: Boolean)
-        : DataRowBuilder(Factory.mimeType(), dataRowUri, rawContactId, contact, readOnly) {
-
-        override fun build() =
-            contact.unknownProperties?.let { listOf(newDataRow().withValue(UnknownProperties.UNKNOWN_PROPERTIES, it)) }
-                ?: emptyList()
-
-        object Factory: DataRowBuilder.Factory<UnknownPropertiesBuilder> {
-            override fun mimeType() = UnknownProperties.CONTENT_ITEM_TYPE
-            override fun newInstance(dataRowUri: Uri, rawContactId: Long?, contact: Contact, readOnly: Boolean) =
-                UnknownPropertiesBuilder(dataRowUri, rawContactId, contact, readOnly)
-        }
-    }
-
-
-    // factory
-
-    object Factory: AndroidContactFactory<LocalContact> {
-        override fun fromProvider(addressBook: AndroidAddressBook<LocalContact, out AndroidGroup>, values: ContentValues) =
-                LocalContact(addressBook, values)
-    }
+    override fun toString() = "LocalContact(id=$id, fileName=$fileName)"
 }
