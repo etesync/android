@@ -40,6 +40,7 @@ import com.etesync.syncadapter.ui.PermissionsActivity
 import com.etesync.syncadapter.utils.NotificationUtils
 import com.etesync.syncadapter.utils.defaultSharedPreferences
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
 import java.lang.Math.abs
 import java.util.*
 import java.util.logging.Level
@@ -158,6 +159,35 @@ abstract class SyncAdapterService : Service() {
                 detailsIntent.putExtra(Constants.KEY_ACCOUNT, account)
                 notificationManager.notify(title, context.getString(syncPhase))
             }
+
+            trackConnectionFailures(account, authority, syncResult)
+        }
+
+        /**
+         * Connection errors are expected now and then, so they are only reported once a sync
+         * failed [CONNECTION_FAILURES_TO_NOTIFY] times in a row.
+         */
+        private fun trackConnectionFailures(account: Account, authority: String, syncResult: SyncResult) {
+            val prefs = context.defaultSharedPreferences
+            val key = "connection_failures_${account.type}_${account.name}_$authority"
+            val notification = SyncNotification(context, "connection-failures-${account.name}", Constants.NOTIFICATION_REFRESH_COLLECTIONS)
+
+            if (syncResult.stats.numIoExceptions == 0L) {
+                if (prefs.contains(key)) {
+                    prefs.edit().remove(key).apply()
+                    notification.cancel()
+                }
+                return
+            }
+
+            val failures = prefs.getInt(key, 0) + 1
+            prefs.edit().putInt(key, failures).apply()
+            if (failures == CONNECTION_FAILURES_TO_NOTIFY) {
+                val message = context.getString(R.string.sync_error_unreachable, failures)
+                notification.setThrowable(IOException(message))
+                notification.detailsIntent.putExtra(Constants.KEY_ACCOUNT, account)
+                notification.notify(context.getString(syncErrorTitle, account.name), message, null, notification.detailsIntent)
+            }
         }
 
         override fun onSecurityException(account: Account, extras: Bundle, authority: String, syncResult: SyncResult) {
@@ -186,6 +216,10 @@ abstract class SyncAdapterService : Service() {
         }
 
         private fun permissionNotifiedKey(authority: String) = "permission_notified_$authority"
+
+        companion object {
+            private const val CONNECTION_FAILURES_TO_NOTIFY = 5
+        }
 
         protected fun checkSyncConditions(settings: AccountSettings): Boolean {
             if (settings.syncWifiOnly) {
