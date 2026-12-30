@@ -56,12 +56,14 @@ class LocalContact : AndroidContact, LocalAddress {
         processor.registerHandler(object: DataRowHandler() {
             override fun forMimeType() = CachedGroupMembership.CONTENT_ITEM_TYPE
             override fun handle(values: ContentValues, contact: Contact) {
+                super.handle(values, contact)
                 cachedGroupMemberships.add(values.getAsLong(CachedGroupMembership.GROUP_ID))
             }
         })
         processor.registerHandler(object: DataRowHandler() {
             override fun forMimeType() = GroupMembership.CONTENT_ITEM_TYPE
             override fun handle(values: ContentValues, contact: Contact) {
+                super.handle(values, contact)
                 groupMemberships.add(values.getAsLong(GroupMembership.GROUP_ROW_ID))
             }
         })
@@ -268,6 +270,7 @@ class LocalContact : AndroidContact, LocalAddress {
     private object UnknownPropertiesHandler: DataRowHandler() {
         override fun forMimeType() = UnknownProperties.CONTENT_ITEM_TYPE
         override fun handle(values: ContentValues, contact: Contact) {
+            super.handle(values, contact)
             contact.unknownProperties = values.getAsString(UnknownProperties.UNKNOWN_PROPERTIES)
         }
     }
