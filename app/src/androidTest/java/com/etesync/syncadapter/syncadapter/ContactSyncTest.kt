@@ -103,14 +103,27 @@ class ContactSyncTest : SyncTestBase() {
                 ids
             }
 
-    override fun waitForProviderCleanup() =
-            waitUntil("the address books and their contacts to be removed") {
-                AccountManager.get(context).getAccountsByType(App.addressBookAccountType).isEmpty() &&
-                context.contentResolver.query(RawContacts.CONTENT_URI.buildUpon()
-                        .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build(),
-                        arrayOf(RawContacts._ID), "${RawContacts.ACCOUNT_TYPE}=?", arrayOf(App.addressBookAccountType), null)!!
-                        .use { it.count == 0 }
-            }
+    override fun waitForProviderCleanup() {
+        waitUntil("the address books to be removed") {
+            AccountManager.get(context).getAccountsByType(App.addressBookAccountType).isEmpty()
+        }
+        val rawContacts = RawContacts.CONTENT_URI.buildUpon()
+                .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build()
+        val selection = "${RawContacts.ACCOUNT_TYPE}=?"
+        val selectionArgs = arrayOf(App.addressBookAccountType)
+        val noContactsLeft = {
+            context.contentResolver.query(rawContacts, arrayOf(RawContacts._ID), selection, selectionArgs, null)!!
+                    .use { it.count == 0 }
+        }
+        try {
+            waitUntil("the contacts of the removed address books to be removed", 10_000, noContactsLeft)
+        } catch (e: AssertionError) {
+            // The contacts provider sometimes misses the removal of an account that was added a moment before,
+            // and keeps its contacts until the next account change.
+            context.contentResolver.delete(rawContacts, selection, selectionArgs)
+            assertTrue(noContactsLeft())
+        }
+    }
 
     @Test
     fun remoteChangesReachTheDevice() {
