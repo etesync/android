@@ -45,6 +45,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp">
                 <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/user_name_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/login_username"
@@ -58,6 +59,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp">
                 <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/email_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/login_email_address"
@@ -71,6 +73,7 @@
                 android:layout_height="wrap_content"
                 app:passwordToggleEnabled="true">
                 <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/url_password_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
@@ -85,6 +88,7 @@
                 android:layout_height="wrap_content"
                 app:passwordToggleEnabled="true">
                 <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/password_confirm_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
