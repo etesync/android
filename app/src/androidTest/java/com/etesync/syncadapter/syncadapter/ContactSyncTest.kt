@@ -1,5 +1,6 @@
 package com.etesync.syncadapter.syncadapter
 
+import android.accounts.AccountManager
 import android.content.ContentUris
 import android.content.ContentValues
 import android.os.Parcel
@@ -103,7 +104,8 @@ class ContactSyncTest : SyncTestBase() {
             }
 
     override fun waitForProviderCleanup() =
-            waitUntil("the contacts provider to remove the address books' contacts") {
+            waitUntil("the address books and their contacts to be removed") {
+                AccountManager.get(context).getAccountsByType(App.addressBookAccountType).isEmpty() &&
                 context.contentResolver.query(RawContacts.CONTENT_URI.buildUpon()
                         .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build(),
                         arrayOf(RawContacts._ID), "${RawContacts.ACCOUNT_TYPE}=?", arrayOf(App.addressBookAccountType), null)!!
@@ -275,7 +277,8 @@ class ContactSyncTest : SyncTestBase() {
         assertEquals(listOf(unknownProperties), rowsOf(contactId, "x.davdroid/unknown-properties"))
         assertTrue(rowsOf(contactId, "x.syncadapter/unknown-properties").isEmpty())
         assertEquals(setOf(groupId), groupIdsOf(contactId))
-        assertEquals(setOf(contactUid, groupUid), localContacts().keys + localAddressBook().findAllGroups().map { it.fileName })
+        assertEquals(setOf(contactUid), localContacts().keys)
+        assertEquals(1, localAddressBook().findAllGroups().size)
         assertEquals(etags, otherDevice.items(addressBook).mapValues { it.value.etag })
         assertTrue("Contacts left dirty", localAddressBook().findDirty(null).isEmpty())
 

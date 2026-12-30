@@ -14,7 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [26, 35]
+        # libetebase's x86_64 library doesn't load on emulators before API 30 (missing _Unwind_* symbols)
+        api-level: [30, 35]
 
     steps:
     - name: Checkout code
@@ -58,10 +59,11 @@ jobs:
         target: google_apis
         disable-animations: true
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-        # 10.0.2.2 is the host, as seen from the emulator
+        # 10.0.2.2 is the host, as seen from the emulator.
+        # synctools' AndroidTimeZonesTest resolves every zone id, including ical4j's temporary ones from released registries.
         script: |
           adb install opentasks.apk
-          ./gradlew --continue connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.etebaseServer=http://10.0.2.2:3735 || (adb logcat -d > logcat.txt; exit 1)
+          ./gradlew --continue connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.etebaseServer=http://10.0.2.2:3735 -Pandroid.testInstrumentationRunnerArguments.notClass=at.bitfire.synctools.icalendar.AndroidTimeZonesTest || (adb logcat -d > logcat.txt; exit 1)
 
     - name: Upload test reports
       if: failure()
