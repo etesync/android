@@ -1,5 +1,9 @@
 package com.etesync.syncadapter.syncadapter
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
@@ -111,7 +115,8 @@ class SyncNotification(internal val context: Context, internal val notificationT
             builder.setStyle(NotificationCompat.BigTextStyle()
                     .bigText(bigText))
 
-        notificationManager.notify(notificationTag, notificationId, builder.build())
+        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+            notificationManager.notify(notificationTag, notificationId, builder.build())
     }
 
 

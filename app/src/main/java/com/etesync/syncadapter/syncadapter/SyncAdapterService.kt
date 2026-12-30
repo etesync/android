@@ -8,6 +8,10 @@
 
 package com.etesync.syncadapter.syncadapter
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.accounts.Account
 import android.app.PendingIntent
 import android.app.Service
@@ -212,7 +216,8 @@ abstract class SyncAdapterService : Service() {
                     .setCategory(NotificationCompat.CATEGORY_ERROR)
                     .build()
             val nm = NotificationManagerCompat.from(context)
-            nm.notify(Constants.NOTIFICATION_PERMISSIONS, notify)
+            if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+                nm.notify(Constants.NOTIFICATION_PERMISSIONS, notify)
         }
 
         private fun permissionNotifiedKey(authority: String) = "permission_notified_$authority"
