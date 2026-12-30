@@ -25,6 +25,7 @@
 
 # ical4j: ignore unused dynamic libraries
 -keep class net.fortuna.ical4j.** { *; }  # keep all model classes (properties/factories, created at runtime)
+-keep class at.bitfire.ical4android.AndroidTimeZoneRegistry$Factory { <init>(); }  # set in ical4j.properties
 
 # okhttp
 # JSR 305 annotations are for embedding nullability information.
