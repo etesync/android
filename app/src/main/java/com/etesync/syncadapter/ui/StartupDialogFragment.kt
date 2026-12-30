@@ -95,7 +95,7 @@ class StartupDialogFragment : DialogFragment() {
 
             // Vendor specific bugs
             val manu = Build.MANUFACTURER
-            if (!HintManager.getHintSeen(context, HINT_VENDOR_SPECIFIC_BUGS) && (manu.equals("Xiaomi", ignoreCase = true) || manu.equals("Huawei", ignoreCase = true)) && !(getSystemProp("ro.build.flavor") ?: "").contains("lineage")) {
+            if (!HintManager.getHintSeen(context, HINT_VENDOR_SPECIFIC_BUGS) && (manu.equals("Xiaomi", ignoreCase = true) || manu.equals("Huawei", ignoreCase = true)) && !isLineageOS()) {
                 dialogs.add(StartupDialogFragment.instantiate(Mode.VENDOR_SPECIFIC_BUGS))
             }
 
@@ -103,11 +103,22 @@ class StartupDialogFragment : DialogFragment() {
             return dialogs.toTypedArray()
         }
 
-        fun getSystemProp(key: String): String? = try {
-            val p = Runtime.getRuntime().exec(arrayOf("getprop", key))
-            p.inputStream.bufferedReader().use { it.readLine() }
-        } catch (e: Exception) {
-            null
+        private fun isLineageOS(): Boolean =
+                Build.DISPLAY.contains("lineage") || !getSystemProp("ro.lineage.version").isNullOrEmpty()
+
+        private fun getSystemProp(key: String): String? {
+            val p = try {
+                Runtime.getRuntime().exec(arrayOf("getprop", key))
+            } catch (e: Exception) {
+                return null
+            }
+            return try {
+                p.inputStream.bufferedReader().use { it.readLine() }
+            } catch (e: Exception) {
+                null
+            } finally {
+                p.destroy()
+            }
         }
 
         fun instantiate(mode: Mode): StartupDialogFragment {
