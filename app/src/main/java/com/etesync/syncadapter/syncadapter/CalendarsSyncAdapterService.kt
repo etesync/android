@@ -42,6 +42,8 @@ class CalendarsSyncAdapterService : SyncAdapterService() {
                 updateLocalCalendars(provider, account, settings)
             }
 
+            AndroidCalendar.insertColors(provider, account)
+
             val principal = settings.uri?.toHttpUrlOrNull()!!
 
             for (calendar in AndroidCalendar.find(account, provider, LocalCalendar.Factory, CalendarContract.Calendars.SYNC_EVENTS + "!=0", null)) {
