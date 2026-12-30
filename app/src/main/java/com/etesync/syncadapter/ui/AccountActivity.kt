@@ -32,10 +32,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.observe
 import com.etesync.syncadapter.resource.TASK_PROVIDERS
 import at.bitfire.synctools.storage.LocalStorageException
+import com.etebase.client.Client
 import com.etebase.client.CollectionAccessLevel
 import com.etebase.client.CollectionManager
 import com.etebase.client.Utils
 import com.etebase.client.exceptions.EtebaseException
+import com.etebase.client.Account as EtebaseAccount
 import com.etesync.journalmanager.Crypto
 import com.etesync.journalmanager.Exceptions
 import com.etesync.journalmanager.JournalAuthenticator
@@ -585,16 +587,17 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
     private fun deleteAccount() {
         val accountManager = AccountManager.get(this)
         val settings = AccountSettings(this@AccountActivity, account)
+        // read before the account and its data are removed below, while this runs
+        val authToken = settings.authToken
+        val uri = settings.uri
+        val etebaseSession = settings.etebaseSession
 
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                if (settings.isLegacy) {
-                    val authToken = settings.authToken!!
-                    val principal = settings.uri?.toHttpUrlOrNull()
-
+                if (authToken != null) {
                     try {
                         val httpClient = HttpClient.Builder(this@AccountActivity, null, authToken).build().okHttpClient
-                        val journalAuthenticator = JournalAuthenticator(httpClient, principal!!)
+                        val journalAuthenticator = JournalAuthenticator(httpClient, uri?.toHttpUrlOrNull()!!)
                         journalAuthenticator.invalidateAuthToken(authToken)
                     } catch (e: Exceptions.HttpException) {
                         // Ignore failures for now
@@ -603,12 +606,12 @@ class AccountActivity : BaseActivity(), Toolbar.OnMenuItemClickListener, PopupMe
                 } else {
                     EtebaseLocalCache.clearUserCache(this@AccountActivity, account.name)
 
-                    if (settings.etebaseSession == null) {
+                    if (etebaseSession == null) {
                         Logger.log.warning("No Etebase session, removing the account without logging out")
                     } else try {
                         val httpClient = HttpClient.Builder(this@AccountActivity).build()
-                        val etebase = EtebaseLocalCache.getEtebase(this@AccountActivity, httpClient.okHttpClient, settings)
-                        etebase.logout()
+                        val client = Client.create(httpClient.okHttpClient, uri?.toString())
+                        EtebaseAccount.restore(client, etebaseSession, null).logout()
                     } catch(e: EtebaseException) {
                         // Ignore failures for now
                         Logger.log.warning(e.toString())
