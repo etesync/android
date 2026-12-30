@@ -88,14 +88,14 @@ constructor(context: Context, account: Account, settings: AccountSettings, extra
     }
 
     @Throws(LocalStorageException::class)
-    override fun prepareDirty() {
-        super.prepareDirty()
+    override fun prepareLocal() {
+        // before the dirty items are collected, so these groups go up with this sync
+        markGroupsWithChangedMembersDirty()
+        super.prepareLocal()
+    }
 
+    private fun markGroupsWithChangedMembersDirty() {
         val addressBook = localAddressBook()
-
-        /* groups as separate VCards: there are group contacts and individual contacts */
-
-        // mark groups with changed members as dirty
         val batch = ContactsBatchOperation(addressBook.client)
         for (contact in addressBook.findDirtyContacts()) {
             try {
